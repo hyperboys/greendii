@@ -11,6 +11,9 @@ const { reservedSettlement } = require('../lib/arReservations');
 const { chequeTransition, CHEQUE_STATES } = require('../lib/receivedCheque');
 const { lockReceiptSources } = require('../lib/receiptVoucher');
 
+// RV validation locks and re-checks every Invoice/BI sequentially, which exceeds Prisma's 5s default on remote databases.
+const TX_OPTIONS = { maxWait: 10000, timeout: 30000 };
+
 router.use(authenticate);
 async function canWrite(req, res, next) {
   try {
@@ -47,7 +50,7 @@ for (const action of ['deposit', 'clear', 'dishonour']) router.post(`/:id/cheque
       await recordAuditLog({ entityType: 'receipt_voucher', entityId: doc.id, docNo: doc.rvNo,
         action: `cheque_${action}`, oldValue: previous, newValue: doc, reason: changes.chequeDishonourReason || null, req }, tx);
       return doc;
-    }));
+    }, TX_OPTIONS));
   } catch (error) { next(error); }
 });
 router.get('/sources', canWrite, async (req, res, next) => {
@@ -105,7 +108,7 @@ router.post('/', canWrite, async (req, res, next) => {
         allocations: { create: allocations } }, include: RECEIPT_INCLUDE });
       await recordAuditLog({ entityType: 'receipt_voucher', entityId: doc.id, docNo: rvNo, action: 'create', newValue: doc, req }, tx);
       return doc;
-    });
+    }, TX_OPTIONS);
     res.status(201).json(result);
   } catch (error) { next(error); }
 });
@@ -118,7 +121,7 @@ router.put('/:id', canWrite, async (req, res, next) => {
       const doc = await tx.receiptVoucher.update({ where: { id: previous.id }, data: { ...data, allocations: { deleteMany: {}, create: allocations } }, include: RECEIPT_INCLUDE });
       await recordAuditLog({ entityType: 'receipt_voucher', entityId: doc.id, docNo: doc.rvNo, action: 'update', oldValue: previous, newValue: doc, req }, tx);
       return doc;
-    });
+    }, TX_OPTIONS);
     res.json(result);
   } catch (error) { next(error); }
 });
@@ -152,7 +155,7 @@ for (const action of ['confirm', 'submit', 'approve', 'return', 'reject', 'cance
       await refreshBilling(tx, ids, req, recordAuditLog);
       await recordAuditLog({ entityType: 'receipt_voucher', entityId: doc.id, docNo: doc.rvNo, action, oldValue: previous, newValue: doc, reason, req }, tx);
       return doc;
-    });
+    }, TX_OPTIONS);
     res.json(result);
   } catch (error) { next(error); }
 });

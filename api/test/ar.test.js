@@ -638,6 +638,7 @@ test('RV HTTP lifecycle: exact settlement, BI closure/release/reversal, evidence
   process.env.JWT_SECRET = 'isolated-receipt-test';
   t.after(() => { if (original === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = original; });
   let tick = 0, failAudit = false, queue = Promise.resolve();
+  const transactionOptions = [];
   const revision = () => new Date(Date.now() + ++tick);
   const customer = { id: 'c', name: 'Customer', code: 'C1', active: true, branches: [], address: 'Address', taxId: '123' };
   const invoice = id => ({ id, ivNo: `IV-${id}`, ivDate: new Date('2026-10-25'), dueDate: null,
@@ -705,7 +706,8 @@ test('RV HTTP lifecycle: exact settlement, BI closure/release/reversal, evidence
       create: async ({ data }) => { if (failAudit) throw new Error('Audit unavailable'); state.logs.push(data); return data; },
       findMany: async ({ where }) => clone(state.logs.filter(row => row.entityId === where.entityId).map((row, i) => ({ id: `log-${i}`, ...row }))),
     },
-    $transaction: callback => {
+    $transaction: (callback, options) => {
+      transactionOptions.push(options);
       const result = queue.then(async () => { const before = clone(state); try { return await callback(prisma); } catch (error) { state = before; throw error; } });
       queue = result.catch(() => {}); return result;
     },
@@ -811,8 +813,11 @@ test('RV HTTP lifecycle: exact settlement, BI closure/release/reversal, evidence
     return row && { ...row, allocations: row.allocations.map(line => ({ ...line,
       receivedAmount: new Prisma.Decimal(line.receivedAmount), whtAmount: new Prisma.Decimal(line.whtAmount), bankFee: new Prisma.Decimal(line.bankFee) })) };
   };
+  transactionOptions.length = 0;
   const confirmed = await Promise.all([request(`/ar/receipt-vouchers/${doc.id}/confirm`, 'POST', { updatedAt: doc.updatedAt }), request(`/ar/receipt-vouchers/${doc.id}/confirm`, 'POST', { updatedAt: doc.updatedAt })]);
   prisma.receiptVoucher.findUnique = findReceipt;
+  // Remote databases need more than Prisma's 5s default for RV lock/revalidation work.
+  assert.ok(transactionOptions.length && transactionOptions.every(options => options?.timeout >= 30000));
   assert.deepEqual(confirmed.map(row => row.status).sort(), [200, 409]); doc = confirmed.find(row => row.status === 200).data;
   assert.equal(state.invoices[0].outstandingAmount, 0); assert.ok(state.bills[0].completedAt);
   assert.equal((await request(`/upload/${attachment.id}`, 'DELETE', { updatedAt: doc.updatedAt })).status, 409);
