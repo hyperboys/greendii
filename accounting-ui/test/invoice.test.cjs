@@ -74,14 +74,15 @@ test("Shared item editor keeps description below the numeric row and supports ex
   assert.doesNotMatch(render(true), /เพิ่มรายการ|aria-label="ลบรายการ/);
 });
 
-test("Invoice places editable description under product selection and preserves saved codes", () => {
+test("Invoice places editable description in the full-width row and preserves saved codes", () => {
   const item = { ...delivery.newDeliveryOrderLine(), partNo: "SAVED-CODE", desc: "Saved description" };
   let changed;
   const props = { items: [item], products: [], descriptionInProductCell: true, onChange: value => { changed = value; } };
   const html = renderToStaticMarkup(React.createElement(documentItems.DocumentItems, props));
-  const firstRow = html.match(/<tbody[^>]*><tr[^>]*>([\s\S]*?)<\/tr>/)[1];
-  assert.match(firstRow, /<\/select><\/label><div><label[^>]*><span>รายละเอียด รายการ 1<\/span><textarea[^>]*required/);
-  assert.match(firstRow, /ตัวอย่างบรรทัดเมื่อพิมพ์/);
+  const [, firstRow, detailRow] = html.match(/<tbody[^>]*><tr[^>]*>([\s\S]*?)<\/tr><tr[^>]*>([\s\S]*?)<\/tr>/);
+  assert.doesNotMatch(firstRow, /<textarea/);
+  assert.match(detailRow, /<td colSpan="8"[^>]*><div class="grid min-w-0 gap-3 "><div><label[^>]*><span>รายละเอียด รายการ 1<\/span><textarea[^>]*required/);
+  assert.match(detailRow, /ตัวอย่างบรรทัดเมื่อพิมพ์/);
   assert.equal((html.match(/<textarea/g) || []).length, 1);
   assert.doesNotMatch(html, /รหัสสินค้าบนเอกสาร/);
   assert.match(html, /หมายเหตุรายการ 1/);
@@ -157,7 +158,7 @@ test("SO-linked Draft and eligible confirmed Invoices allow edits while confirme
     assert.match(html, status === "approved" ? /บันทึกการแก้ไข/ : /บันทึก Draft/);
     assert.match(html, /เพิ่มรายการ/);
     assert.match(html, /Edited line/);
-    assert.match(html, /สินค้า \/ รายละเอียด/);
+    assert.match(html, /รายละเอียด รายการ 1/);
     assert.doesNotMatch(html, /รหัสสินค้าบนเอกสาร/);
     assert.match(html, /Edited billing/);
     assert.match(html, /Edited shipping/);
