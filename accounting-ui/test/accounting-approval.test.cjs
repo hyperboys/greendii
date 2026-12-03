@@ -124,7 +124,7 @@ test("Typed approval client uses revisioned settings and all eleven business act
   assert.equal(requests.at(-1)[0], "/api/accounting-approvals/pending?page=2&pageSize=25");
 });
 
-test("Admin chain editor includes all eleven types, active Accounting role/user choices, ordered controls, and disables incomplete rollout", () => {
+test("Admin chain editor selects from all eleven document menus and edits one sequential chain at a time", () => {
   const roles = [{ id: "r", name: "AP Reviewer", permissions: ["ap.view", "ap.approve"] },
     { id: "v", name: "Viewer only", permissions: ["ap.view"] }];
   const users = [{ id: "eligible", username: "eligible", fullName: "Eligible Actor", role: "sales", active: true, accountingAssignment: { roleId: "r" } },
@@ -136,17 +136,32 @@ test("Admin chain editor includes all eleven types, active Accounting role/user 
   const values = [configs, roles, users, false, false, "", ""];
   const Page = load(["app", "settings", "approvals", "page.tsx"], {
     react: { ...React, useState: initial => [stateIndex < values.length ? values[stateIndex++] : initial, () => {}] },
+    "@/components/accounting-settings-tabs": { AccountingSettingsTabs: () => null },
     "@/lib/accounting-access": {}, "@/lib/accounting-approval": approval,
   }).default;
   const html = renderToStaticMarkup(React.createElement(Page));
-  for (const type of approval.approvalDocumentTypes) assert.ok(html.includes(`${type.toUpperCase()} · revision`));
-  assert.ok(html.includes("ยังไม่เปิด rollout"));
+  for (const type of approval.approvalDocumentTypes) assert.ok(html.includes(`value="${type}"`));
+  assert.ok(html.includes("รับสินค้า / ตรวจรับบริการ (GR)"));
+  assert.ok(html.includes("value=\"po\""));
+  assert.ok(html.includes("ใบสั่งซื้อ (PO) · revision"));
+  assert.equal(html.includes("GR · revision"), false);
+  assert.ok(html.includes("ยังไม่เปิดใช้งานสายอนุมัติจริง"));
   assert.ok(html.includes('type="checkbox" disabled=""'));
   assert.ok(html.includes("Eligible Actor"));
   assert.equal(html.includes("Inactive Actor"), false);
   assert.equal(html.includes("Viewer Actor"), false);
   assert.ok(html.includes('aria-label="เลื่อนขึ้น"'));
   assert.ok(html.includes('aria-label="เลื่อนลง"'));
+});
+
+test("Accounting settings tabs connect users, roles and approval flows", () => {
+  const { AccountingSettingsTabs } = load(["components", "accounting-settings-tabs.tsx"], {
+    "next/link": { default: ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children) },
+  });
+  const html = renderToStaticMarkup(React.createElement(AccountingSettingsTabs, { active: "roles" }));
+  assert.ok(html.includes('href="/settings/access?tab=users"'));
+  assert.ok(html.includes('href="/settings/access?tab=roles" aria-current="page"'));
+  assert.ok(html.includes('href="/settings/approvals"'));
 });
 
 test("AR correction eligibility requires an explicitly returned cycle and all document detail screens integrate approval panels", () => {

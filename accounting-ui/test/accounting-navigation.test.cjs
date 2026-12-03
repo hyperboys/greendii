@@ -145,6 +145,51 @@ test("Sidebar groups are accessible, highlight query/detail routes and respect p
   assert.equal(render(), "Page content");
 });
 
+test("Sidebar menu search appears before the accounting section and filters menu links", () => {
+  const states = [];
+  let cursor = 0;
+  const { AppShell } = load(["components", "app-shell.tsx"], {
+    react: {
+      ...React,
+      useEffect: () => {},
+      useRef: () => ({ current: null }),
+      useState(initial) {
+        const index = cursor++;
+        if (!(index in states)) states[index] = initial;
+        return [states[index], value => { states[index] = typeof value === "function" ? value(states[index]) : value; }];
+      },
+    },
+    "next/navigation": { usePathname: () => "/dashboard", useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) },
+    "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
+    "next/image": { default: props => React.createElement("img", props) },
+    "@/components/auth-guard": { AuthGuard: ({ children }) => children },
+    "@/lib/auth": { getStoredUser: () => ({ username: "Test" }) },
+    "@/components/accounting-access-provider": { useAccountingAccess: () => fullAccess },
+    "@/lib/accounting-access": policy,
+    "@/lib/accounting-navigation": navigation,
+    "@/lib/accounting-date": dates,
+  });
+  function render() { cursor = 0; return AppShell({ children: "Page content" }); }
+  function find(tree, predicate) {
+    if (!React.isValidElement(tree)) return undefined;
+    if (predicate(tree)) return tree;
+    for (const child of React.Children.toArray(tree.props.children)) {
+      const match = find(child, predicate);
+      if (match) return match;
+    }
+  }
+  let tree = render();
+  let html = renderToStaticMarkup(tree);
+  assert.ok(html.indexOf('aria-label="ค้นหาเมนู"') < html.indexOf(">งานบัญชี</p>"));
+  const search = find(tree, element => element.type === "input" && element.props["aria-label"] === "ค้นหาเมนู");
+  search.props.onChange({ target: { value: "รับเข้าสินค้า" } });
+  tree = render();
+  html = renderToStaticMarkup(tree);
+  assert.match(html, /href="\/ap\/vouchers\?tab=gr"/);
+  assert.doesNotMatch(html, /href="\/ap\/vouchers\?tab=po"/);
+  assert.match(html, /aria-expanded="true" aria-controls="nav--ap-vouchers"/);
+});
+
 test("Desktop sidebar toggles an icon rail, reopens parent groups, and restores the mobile drawer", () => {
   const states = [];
   let cursor = 0;

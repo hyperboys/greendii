@@ -1,7 +1,8 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { AccountingSettingsTabs } from "@/components/accounting-settings-tabs";
 import {
   AccountingAccessApi, AccountingAction, AccountingPermission, AccountingRole, AccountingUser, PermissionModule,
 } from "@/lib/accounting-access";
@@ -18,6 +19,8 @@ const EMPTY_USER = {
 const fetchSettings = () => Promise.all([AccountingAccessApi.roles(), AccountingAccessApi.users()]);
 
 export default function AccountingAccessPage() {
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get("tab") === "roles" ? "roles" : "users";
   const [roles, setRoles] = useState<AccountingRole[]>([]);
   const [users, setUsers] = useState<AccountingUser[]>([]);
   const [modules, setModules] = useState<PermissionModule[]>([]);
@@ -105,15 +108,15 @@ export default function AccountingAccessPage() {
       <div className="mx-auto max-w-370 space-y-6">
         <div>
           <p className="text-xs font-bold text-[#0866ff]">Accounting Administration</p>
-          <h1 className="mt-1 text-2xl font-bold">บทบาท & สิทธิ์ Accounting</h1>
-          <Link className="mt-2 inline-block text-blue-700 underline" href="/settings/approvals">ตั้งค่าลำดับอนุมัติ Accounting</Link>
-          <p className="mt-2 text-sm text-[#657069]">เฉพาะ admin ระบบเดิมจัดการได้ ผู้ใช้หนึ่งคนมีหนึ่งบทบาท Accounting โดยไม่เปลี่ยนบทบาทหรือสิทธิ์ระบบเดิม</p>
+          <h1 className="mt-1 text-2xl font-bold">ตั้งค่า Accounting</h1>
+          <p className="mt-2 text-sm text-[#657069]">จัดการผู้ใช้ บทบาท สิทธิ์ และสายอนุมัติ · ผู้ใช้หนึ่งคนมีหนึ่งบทบาท Accounting แยกจากสิทธิ์ระบบเดิม</p>
         </div>
+        <AccountingSettingsTabs active={activeTab} />
         {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {message && <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">{message}</p>}
         {loading ? <p>กำลังโหลด...</p> : (
           <>
-            <section className="grid gap-5 lg:grid-cols-2">
+            {activeTab === "roles" && <section className="grid gap-5 lg:grid-cols-2">
               <div className="rounded-lg border border-[#dfe5de] bg-white p-5">
                 <h2 className="font-bold">บทบาท Accounting</h2>
                 {!roles.length && <p className="mt-3 text-sm text-[#657069]">ยังไม่มีบทบาท กรุณาสร้างบทบาทก่อนกำหนดให้ผู้ใช้</p>}
@@ -162,9 +165,11 @@ export default function AccountingAccessPage() {
                   {editingId && <button disabled={busy} type="button" className="text-sm" onClick={resetForm}>ยกเลิก / สร้างใหม่</button>}
                 </div>
               </form>
-            </section>
-            <section className="rounded-lg border border-[#dfe5de] bg-white p-5">
-              <h2 className="font-bold">เพิ่มผู้ใช้ Accounting</h2>
+            </section>}
+            {activeTab === "users" && <section className="space-y-5">
+            <details className="rounded-lg border border-[#dfe5de] bg-white">
+              <summary className="cursor-pointer p-5 font-bold">เพิ่มผู้ใช้ Accounting</summary>
+              <div className="px-5 pb-5">
               <p className="mt-1 text-xs text-[#657069]">สร้างบัญชีในตารางผู้ใช้ชุดเดียวกับระบบหลัก และกำหนดบทบาท Accounting ให้ทันที</p>
               <form onSubmit={createUser} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <label className="text-sm">ชื่อผู้ใช้ *
@@ -207,7 +212,8 @@ export default function AccountingAccessPage() {
                 </div>
               </form>
               {!roles.length && <p className="mt-2 text-xs text-amber-700">สร้างบทบาท Accounting ก่อน จึงจะเพิ่มผู้ใช้ได้</p>}
-            </section>
+              </div>
+            </details>
             <section className="rounded-lg border border-[#dfe5de] bg-white p-5">
               <h2 className="font-bold">กำหนดบทบาทให้ผู้ใช้</h2>
               <p className="mt-1 text-xs text-[#657069]">admin มีสิทธิ์ทั้งหมดเสมอ ผู้ใช้อื่นที่ไม่มีบทบาทจะเข้า Accounting ไม่ได้ การเปลี่ยนสิทธิ์มีผลกับ API ทันที</p>
@@ -238,6 +244,7 @@ export default function AccountingAccessPage() {
                 </table>
               </div>
             </section>
+            </section>}
           </>
         )}
       </div>

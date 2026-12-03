@@ -18,6 +18,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ReceiptText,
+  Search,
   UserRound,
   Settings,
   X,
@@ -55,6 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [collapsed, setCollapsed] = useState(false);
   const [currentPeriod, setCurrentPeriod] = useState("");
+  const [menuSearch, setMenuSearch] = useState("");
   const sidebarRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const user = getStoredUser();
@@ -118,6 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isPublicAccountingPath(pathname)) return children;
 
+  const menuQuery = menuSearch.trim().toLowerCase();
   const handleLogout = async () => {
     await logout();
     router.replace("/login");
@@ -144,14 +147,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <nav aria-label="เมนูบัญชี" className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-5">
+            <label className={`relative mb-4 block ${collapsed ? "lg:hidden" : ""}`}>
+              <span className="sr-only">ค้นหาเมนู</span>
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/70" />
+              <input aria-label="ค้นหาเมนู" placeholder="ค้นหาเมนู..." value={menuSearch}
+                onChange={event => setMenuSearch(event.target.value)}
+                className="min-h-11 w-full rounded-md border border-white/20 bg-white/10 py-2 pl-9 pr-3 text-sm text-white placeholder:text-white/70 focus:border-white focus:outline-none focus:ring-2 focus:ring-white/40" />
+            </label>
             <p className={`px-3 pb-2 text-xs font-bold uppercase ${collapsed ? "lg:sr-only" : ""}`}>งานบัญชี</p>
             {navigation.filter(item => access && canOpenAccountingPath(access, item.href)).map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const items = item.children ?? item.tabs?.map(tab => ({ ...tab, href: `${item.href}?tab=${tab.id}` }));
+              const allItems = item.children ?? item.tabs?.map(tab => ({ ...tab, href: `${item.href}?tab=${tab.id}` }));
+              const parentMatches = !menuQuery || item.label.toLowerCase().includes(menuQuery);
+              const items = allItems?.filter(child => access && canOpenAccountingPath(access, child.href.split("?")[0]) &&
+                (!menuQuery || parentMatches || child.label.toLowerCase().includes(menuQuery) ||
+                  ("searchTerms" in child && typeof child.searchTerms === "string" && child.searchTerms.toLowerCase().includes(menuQuery))));
+              if (menuQuery && !parentMatches && !items?.length) return null;
               const currentTab = item.tabs ? selectedTab(item.tabs, item.href === "/master" && pathname.startsWith("/master/")
                 ? pathname.split("/")[2] : searchParams.get("tab") ?? undefined)
                 : selectedTab(invoiceTabs, searchParams.get("tab") ?? undefined);
-              const isExpanded = expanded[item.href] ?? active;
+              const isExpanded = menuQuery && items ? true : expanded[item.href] ?? active;
               const navClass = `flex min-h-11 w-full items-center gap-3 rounded-r-xl border-l-[3px] px-3 py-2 text-left text-[15px] transition-colors ${active ? "border-white bg-[#054cbd] font-bold shadow-sm" : "border-transparent hover:bg-[#054cbd]"}`;
               if (items) return (
                 <div key={item.href}>
@@ -171,7 +186,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     style={{ gridTemplateRows: isExpanded ? "1fr" : "0fr", opacity: isExpanded ? 1 : 0, visibility: isExpanded ? "visible" : "hidden" }}
                     className={`ml-5 mt-1 grid overflow-hidden transition-[grid-template-rows,opacity,visibility] duration-300 motion-reduce:transition-none ${collapsed ? "lg:hidden" : ""}`}>
                     <div className="min-h-0 overflow-hidden border-l border-white/20 pl-3">
-                    {items.filter(child => access && canOpenAccountingPath(access, child.href.split("?")[0])).map(child => {
+                    {items.map(child => {
                       const childPath = child.href.split("?")[0];
                       const recordTab = pathname.startsWith("/master/") ? pathname.split("/")[2]
                         : pathname.startsWith("/inventory/issues/") ? "issues"
