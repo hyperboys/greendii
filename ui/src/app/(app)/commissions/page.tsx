@@ -37,10 +37,12 @@ export default function CommissionsPage() {
   useEffect(() => { load() }, [])
 
   const createRequest = async () => {
+    if (creating) return
     if (!selected.length) {
       toast.error('กรุณาเลือก Work อย่างน้อยหนึ่งรายการ')
       return
     }
+    if (!window.confirm(`ยืนยันสร้างใบเบิก Commission จาก Work ${selected.length} รายการหรือไม่?`)) return
     setCreating(true)
     try {
       await CommissionsAPI.create(selected)
@@ -72,6 +74,7 @@ export default function CommissionsPage() {
         return
       }
     }
+    if (!window.confirm(`ยืนยัน ${action} ใบเบิก ${request.requestNo} หรือไม่?`)) return
     try {
       if (action === 'submit') await CommissionsAPI.submit(request.id)
       if (action === 'approve') await CommissionsAPI.approve(request.id, request.rowVersion)
@@ -161,22 +164,22 @@ export default function CommissionsPage() {
                         <td>{request.saleUser?.fullName || '-'}</td>
                         <td className="text-right">฿{formatMoney(request.totalCommissionAmount)}</td>
                         <td>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="badge badge-info">{request.status}</span>
                             {['DRAFT', 'RETURNED'].includes(request.status) && request.saleUserId === user?.id && (
                               <>
-                                <button className="btn-secondary text-xs" onClick={() => runAction(request, 'submit')}>Submit</button>
-                                <button className="btn-secondary text-xs" onClick={() => runAction(request, 'cancel')}>Cancel</button>
+                                <button className="btn-primary btn-sm" onClick={() => runAction(request, 'submit')}>Submit</button>
+                                <button className="btn-danger btn-sm" onClick={() => runAction(request, 'cancel')}>Cancel</button>
                               </>
                             )}
                             {request.status === 'IN_REVIEW' && request.saleUserId === user?.id && (
-                              <button className="btn-secondary text-xs" onClick={() => runAction(request, 'cancel')}>Cancel</button>
+                              <button className="btn-danger btn-sm" onClick={() => runAction(request, 'cancel')}>Cancel</button>
                             )}
                             {canApproveCommission(request, user) && (
                               <>
-                                <button className="btn-secondary text-xs" onClick={() => runAction(request, 'approve')}>Approve</button>
-                                <button className="btn-secondary text-xs" onClick={() => runAction(request, 'return')}>Return</button>
-                                <button className="btn-secondary text-xs" onClick={() => runAction(request, 'reject')}>Reject</button>
+                                <button className="btn-primary btn-sm" onClick={() => runAction(request, 'approve')}>Approve</button>
+                                <button className="btn-warning btn-sm" onClick={() => runAction(request, 'return')}>Return</button>
+                                <button className="btn-danger btn-sm" onClick={() => runAction(request, 'reject')}>Reject</button>
                               </>
                             )}
                           </div>

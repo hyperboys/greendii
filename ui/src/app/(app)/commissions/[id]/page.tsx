@@ -6,7 +6,7 @@ import { CommissionsAPI, UploadAPI, resolveFileUrl } from '@/lib/api'
 import type { CommissionRequest } from '@/types'
 import { useAuthStore } from '@/store/auth'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Loader2, Printer, Paperclip } from 'lucide-react'
+import { ArrowLeft, Loader2, Printer, Paperclip, Send, RefreshCw, XCircle, Check, RotateCcw, Wallet } from 'lucide-react'
 import { canApproveCommission } from '@/lib/commissionApproval'
 import CommissionPrint from '@/components/CommissionPrint'
 
@@ -47,6 +47,7 @@ export default function CommissionDetailPage() {
         return
       }
     }
+    if (!window.confirm(`ยืนยัน ${name} ใบเบิก ${doc.requestNo} หรือไม่?`)) return
     setActing(true)
     try {
       if (name === 'submit') await CommissionsAPI.submit(doc.id)
@@ -66,6 +67,7 @@ export default function CommissionDetailPage() {
 
   const refreshAmounts = async () => {
     if (!doc || acting) return
+    if (!window.confirm(`ยืนยันอัปเดตยอดจาก WO ของใบเบิก ${doc.requestNo} หรือไม่?`)) return
     setActing(true)
     try {
       await CommissionsAPI.update(doc.id, (doc.details || []).map(detail => detail.workId), doc.rowVersion)
@@ -80,6 +82,7 @@ export default function CommissionDetailPage() {
 
   const pay = async () => {
     if (!doc || acting) return
+    if (!window.confirm(`ยืนยันบันทึกการจ่ายใบเบิก ${doc.requestNo} หรือไม่?`)) return
     setActing(true)
     try {
       await CommissionsAPI.pay(doc.id, {
@@ -98,7 +101,8 @@ export default function CommissionDetailPage() {
   }
 
   const upload = async (files: FileList | null) => {
-    if (!files?.length || !doc) return
+    if (!files?.length || !doc || acting) return
+    if (!window.confirm(`ยืนยันแนบไฟล์ ${files.length} ไฟล์ในใบเบิก ${doc.requestNo} หรือไม่?`)) return
     setActing(true)
     try {
       await UploadAPI.upload(Array.from(files), { commissionRequestId: doc.id, category: 'commission' })
@@ -120,6 +124,7 @@ export default function CommissionDetailPage() {
   const canEdit = ['DRAFT', 'RETURNED'].includes(doc.status) && doc.saleUserId === user?.id
   const canApproveStep = canApproveCommission(doc, user)
   const printCommission = () => {
+    if (!window.confirm(`ยืนยันพิมพ์ใบเบิก ${doc.requestNo} หรือไม่?`)) return
     const originalTitle = document.title
     document.title = doc.requestNo
     try {
@@ -133,12 +138,14 @@ export default function CommissionDetailPage() {
     <>
     <div className="commission-screen-content max-w-5xl mx-auto space-y-5">
       <div className="flex items-center gap-3">
-        <button onClick={() => router.push('/commissions')} className="p-1.5 rounded-lg hover:bg-gray-200"><ArrowLeft size={18} /></button>
+        <button onClick={() => {
+          if (window.confirm('ยืนยันกลับไปหน้ารายการ Commission หรือไม่?')) router.push('/commissions')
+        }} disabled={acting} aria-label="กลับไปหน้ารายการ Commission" className="btn-ghost p-1.5"><ArrowLeft size={18} /></button>
         <div className="flex-1">
           <h2 className="page-title">{doc.requestNo}</h2>
           <p className="page-sub">สถานะ {doc.status} · Approval Step {doc.currentApprovalStep}</p>
         </div>
-        <button className="btn-secondary flex items-center gap-2" onClick={printCommission}><Printer size={16} />พิมพ์เอกสาร Commission</button>
+        <button className="btn-outline" onClick={printCommission} disabled={acting}><Printer size={16} />พิมพ์</button>
       </div>
 
       <div className="card p-5">
@@ -173,7 +180,10 @@ export default function CommissionDetailPage() {
 
       <div className="card p-5">
         <h3 className="font-semibold mb-3 flex items-center gap-2"><Paperclip size={16} />ไฟล์แนบ</h3>
-        {canEdit && <input type="file" multiple onChange={event => upload(event.target.files)} className="mb-3" />}
+        {canEdit && <input type="file" multiple disabled={acting} onChange={event => {
+          void upload(event.target.files)
+          event.target.value = ''
+        }} className="mb-3" />}
         {(doc.attachments || []).length === 0 ? <p className="text-sm text-gray-500">ไม่มีไฟล์แนบ</p> : (
           <div className="space-y-2">
             {doc.attachments?.map(att => (
@@ -186,29 +196,29 @@ export default function CommissionDetailPage() {
       {doc.status === 'IN_REVIEW' && (
         <div className="card p-5">
           <h3 className="font-semibold mb-3">Approval Action</h3>
-          <div className="flex gap-2">
-            {canApproveStep && <button className="btn-primary" onClick={() => action('approve')} disabled={acting}>Approve ขั้น {doc.currentApprovalStep}</button>}
+          <div className="flex flex-wrap gap-3">
+            {canApproveStep && <button className="btn-primary" onClick={() => action('approve')} disabled={acting}><Check size={16} />Approve ขั้น {doc.currentApprovalStep}</button>}
             {canApproveStep && (
               <>
-                <button className="btn-secondary" onClick={() => action('return')} disabled={acting}>Return</button>
-                <button className="btn-secondary" onClick={() => action('reject')} disabled={acting}>Reject</button>
+                <button className="btn-warning" onClick={() => action('return')} disabled={acting}><RotateCcw size={16} />Return</button>
+                <button className="btn-danger" onClick={() => action('reject')} disabled={acting}><XCircle size={16} />Reject</button>
               </>
             )}
-            {doc.saleUserId === user?.id && <button className="btn-secondary" onClick={() => action('cancel')} disabled={acting}>Cancel</button>}
+            {doc.saleUserId === user?.id && <button className="btn-danger" onClick={() => action('cancel')} disabled={acting}><XCircle size={16} />Cancel</button>}
           </div>
         </div>
       )}
 
       {['DRAFT', 'RETURNED'].includes(doc.status) && doc.saleUserId === user?.id && (
-        <div className="card p-5 flex gap-2">
-          <button className="btn-primary" onClick={() => action('submit')} disabled={acting}>Submit</button>
-          <button className="btn-secondary" onClick={refreshAmounts} disabled={acting}>อัปเดตยอดจาก WO</button>
-          <button className="btn-secondary" onClick={() => action('cancel')} disabled={acting}>Cancel</button>
+        <div className="card p-5 flex flex-wrap gap-3">
+          <button className="btn-primary" onClick={() => action('submit')} disabled={acting}><Send size={16} />Submit</button>
+          <button className="btn-outline" onClick={refreshAmounts} disabled={acting}><RefreshCw size={16} />อัปเดตยอดจาก WO</button>
+          <button className="btn-danger" onClick={() => action('cancel')} disabled={acting}><XCircle size={16} />Cancel</button>
         </div>
       )}
 
       {doc.status === 'APPROVED' && ['admin', 'admin_mgr', 'director'].includes(user?.role || '') && (
-        <div className="card p-5"><button className="btn-primary" onClick={() => action('payable')} disabled={acting}>Mark as Payable</button></div>
+        <div className="card p-5"><button className="btn-primary" onClick={() => action('payable')} disabled={acting}><Wallet size={16} />Mark as Payable</button></div>
       )}
 
       {doc.status === 'PAYABLE' && (
@@ -220,7 +230,7 @@ export default function CommissionDetailPage() {
             <label className="text-sm">Payment Reference<input className="input mt-1" value={paymentReference} onChange={event => setPaymentReference(event.target.value)} /></label>
             <label className="text-sm">Payment Method<input className="input mt-1" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)} /></label>
           </div>
-          <button className="btn-primary" onClick={pay} disabled={acting}>บันทึก Paid</button>
+          <button className="btn-primary" onClick={pay} disabled={acting}><Wallet size={16} />บันทึก Paid</button>
         </div>
       )}
 
