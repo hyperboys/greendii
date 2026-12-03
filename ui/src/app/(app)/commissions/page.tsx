@@ -8,9 +8,12 @@ import toast from 'react-hot-toast'
 import { BadgeDollarSign, Loader2, Send } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import { canApproveCommission } from '@/lib/commissionApproval'
+import { useConfirmDialog } from '@/components/ConfirmDialog'
+import { commissionActionConfirm, type CommissionAction } from '@/lib/commissionConfirm'
 
 export default function CommissionsPage() {
   const router = useRouter()
+  const { confirm, dialog } = useConfirmDialog()
   const [works, setWorks] = useState<Array<WorkOrder & { poAmount: string; minAmount: string; commissionAmount: string; remainingCommission: string }>>([])
   const [requests, setRequests] = useState<CommissionRequest[]>([])
   const [selected, setSelected] = useState<string[]>([])
@@ -42,7 +45,11 @@ export default function CommissionsPage() {
       toast.error('กรุณาเลือก Work อย่างน้อยหนึ่งรายการ')
       return
     }
-    if (!window.confirm(`ยืนยันสร้างใบเบิก Commission จาก Work ${selected.length} รายการหรือไม่?`)) return
+    if (!await confirm({
+      title: 'สร้างใบเบิก Commission',
+      message: `สร้างใบเบิกจาก Work ที่เลือก ${selected.length} รายการ`,
+      confirmText: 'สร้างใบเบิก',
+    })) return
     setCreating(true)
     try {
       await CommissionsAPI.create(selected)
@@ -63,18 +70,10 @@ export default function CommissionsPage() {
   const formatMoney = (value: number | string | null | undefined) =>
     new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0))
 
-  const runAction = async (request: CommissionRequest, action: 'submit' | 'approve' | 'return' | 'reject' | 'cancel' | 'payable') => {
-    let comment = ''
-    if (action === 'return' || action === 'reject') {
-      const input = window.prompt(action === 'return' ? 'ระบุเหตุผลในการส่งกลับ' : 'ระบุเหตุผลในการปฏิเสธ')
-      if (input === null) return
-      comment = input.trim()
-      if (!comment) {
-        toast.error('กรุณาระบุเหตุผล')
-        return
-      }
-    }
-    if (!window.confirm(`ยืนยัน ${action} ใบเบิก ${request.requestNo} หรือไม่?`)) return
+  const runAction = async (request: CommissionRequest, action: CommissionAction) => {
+    const result = await confirm(commissionActionConfirm(action, request.requestNo))
+    if (!result) return
+    const comment = result.reason
     try {
       if (action === 'submit') await CommissionsAPI.submit(request.id)
       if (action === 'approve') await CommissionsAPI.approve(request.id, request.rowVersion)
@@ -193,6 +192,7 @@ export default function CommissionsPage() {
           </div>
         </>
       )}
+      {dialog}
     </div>
   )
 }

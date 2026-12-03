@@ -9,11 +9,14 @@ import toast from 'react-hot-toast'
 import { ArrowLeft, Loader2, Printer, Paperclip, Send, RefreshCw, XCircle, Check, RotateCcw, Wallet } from 'lucide-react'
 import { canApproveCommission } from '@/lib/commissionApproval'
 import CommissionPrint from '@/components/CommissionPrint'
+import { useConfirmDialog } from '@/components/ConfirmDialog'
+import { commissionActionConfirm, type CommissionAction } from '@/lib/commissionConfirm'
 
 export default function CommissionDetailPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const { user } = useAuthStore()
+  const { confirm, dialog } = useConfirmDialog()
   const [doc, setDoc] = useState<CommissionRequest | null>(null)
   const [loading, setLoading] = useState(true)
   const [acting, setActing] = useState(false)
@@ -35,19 +38,11 @@ export default function CommissionDetailPage() {
 
   useEffect(() => { load() }, [id])
 
-  const action = async (name: 'submit' | 'approve' | 'return' | 'reject' | 'cancel' | 'payable') => {
+  const action = async (name: CommissionAction) => {
     if (!doc || acting) return
-    let comment = ''
-    if (name === 'return' || name === 'reject') {
-      const input = window.prompt(name === 'return' ? 'ระบุเหตุผลในการส่งกลับ' : 'ระบุเหตุผลในการปฏิเสธ')
-      if (input === null) return
-      comment = input.trim()
-      if (!comment) {
-        toast.error('กรุณาระบุเหตุผล')
-        return
-      }
-    }
-    if (!window.confirm(`ยืนยัน ${name} ใบเบิก ${doc.requestNo} หรือไม่?`)) return
+    const result = await confirm(commissionActionConfirm(name, doc.requestNo))
+    if (!result) return
+    const comment = result.reason
     setActing(true)
     try {
       if (name === 'submit') await CommissionsAPI.submit(doc.id)
@@ -67,7 +62,12 @@ export default function CommissionDetailPage() {
 
   const refreshAmounts = async () => {
     if (!doc || acting) return
-    if (!window.confirm(`ยืนยันอัปเดตยอดจาก WO ของใบเบิก ${doc.requestNo} หรือไม่?`)) return
+    if (!await confirm({
+      title: 'อัปเดตยอดจาก WO',
+      message: `ดึงยอด PO / MIN ล่าสุดจาก WO มาคำนวณใบเบิก ${doc.requestNo} ใหม่`,
+      confirmText: 'อัปเดตยอด',
+      tone: 'info',
+    })) return
     setActing(true)
     try {
       await CommissionsAPI.update(doc.id, (doc.details || []).map(detail => detail.workId), doc.rowVersion)
@@ -82,7 +82,11 @@ export default function CommissionDetailPage() {
 
   const pay = async () => {
     if (!doc || acting) return
-    if (!window.confirm(`ยืนยันบันทึกการจ่ายใบเบิก ${doc.requestNo} หรือไม่?`)) return
+    if (!await confirm({
+      title: 'บันทึกการจ่าย',
+      message: `บันทึกว่าใบเบิก ${doc.requestNo} จ่ายแล้ว ยอด ฿${formatMoney(paymentAmount)}`,
+      confirmText: 'บันทึก Paid',
+    })) return
     setActing(true)
     try {
       await CommissionsAPI.pay(doc.id, {
@@ -100,12 +104,18 @@ export default function CommissionDetailPage() {
     }
   }
 
-  const upload = async (files: FileList | null) => {
-    if (!files?.length || !doc || acting) return
-    if (!window.confirm(`ยืนยันแนบไฟล์ ${files.length} ไฟล์ในใบเบิก ${doc.requestNo} หรือไม่?`)) return
+  const upload = async (fileList: FileList | null) => {
+    if (!fileList?.length || !doc || acting) return
+    const files = Array.from(fileList)
+    if (!await confirm({
+      title: 'แนบไฟล์',
+      message: <>แนบไฟล์ในใบเบิก {doc.requestNo}<ul className="mt-2 list-disc pl-5">{files.map(file => <li key={file.name} className="break-all">{file.name}</li>)}</ul></>,
+      confirmText: `แนบ ${files.length} ไฟล์`,
+      tone: 'info',
+    })) return
     setActing(true)
     try {
-      await UploadAPI.upload(Array.from(files), { commissionRequestId: doc.id, category: 'commission' })
+      await UploadAPI.upload(files, { commissionRequestId: doc.id, category: 'commission' })
       toast.success('แนบไฟล์สำเร็จ')
       load()
     } catch (error) {
@@ -123,23 +133,22 @@ export default function CommissionDetailPage() {
 
   const canEdit = ['DRAFT', 'RETURNED'].includes(doc.status) && doc.saleUserId === user?.id
   const canApproveStep = canApproveCommission(doc, user)
-  const printCommission = () => {
-    if (!window.confirm(`ยืนยันพิมพ์ใบเบิก ${doc.requestNo} หรือไม่?`)) return
-    const originalTitle = document.title
-    document.title = doc.requestNo
-    try {
-      window.print()
-    } finally {
-      document.title = originalTitle
-    }
+  const printCommission = async () => {
+    if (!await confirm({
+      title: 'พิมพ์เอกสาร Commission',
+      message: `พิมพ์ใบปะหน้าและ Commission Request Form ของใบเบิก ${doc.requestNo}`,
+      confirmText: 'พิมพ์',
+      tone: 'info',
+    })) return
+    window.print()
   }
 
   return (
     <>
     <div className="commission-screen-content max-w-5xl mx-auto space-y-5">
       <div className="flex items-center gap-3">
-        <button onClick={() => {
-          if (window.confirm('ยืนยันกลับไปหน้ารายการ Commission หรือไม่?')) router.push('/commissions')
+        <button onClick={async () => {
+          if (await confirm({ title: 'กลับไปหน้ารายการ', message: 'กลับไปหน้ารายการ Commission', confirmText: 'กลับ', tone: 'info' })) router.push('/commissions')
         }} disabled={acting} aria-label="กลับไปหน้ารายการ Commission" className="btn-ghost p-1.5"><ArrowLeft size={18} /></button>
         <div className="flex-1">
           <h2 className="page-title">{doc.requestNo}</h2>
@@ -249,6 +258,7 @@ export default function CommissionDetailPage() {
       </div>
     </div>
     <CommissionPrint doc={doc} />
+    {dialog}
     </>
   )
 }

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { ApprovalLog, CommissionRequest, CommissionRequestDetail } from '@/types'
 import { formatBangkokDate, formatBangkokDateTime } from '@/lib/timezone'
 
@@ -61,6 +62,19 @@ function getSignature(log?: ApprovalLog) {
 }
 
 export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
+  useEffect(() => {
+    const original = document.title
+    const onBefore = () => { document.title = doc.requestNo }
+    const onAfter = () => { document.title = original }
+    window.addEventListener('beforeprint', onBefore)
+    window.addEventListener('afterprint', onAfter)
+    return () => {
+      window.removeEventListener('beforeprint', onBefore)
+      window.removeEventListener('afterprint', onAfter)
+      document.title = original
+    }
+  }, [doc.requestNo])
+
   const details = doc.details ?? []
   const totalCommission = details.reduce((sum, detail) => sum + Number(detail.commissionAmount || 0), 0)
   const blankCoverRows = Math.max(0, 10 - details.length)

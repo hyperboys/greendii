@@ -16,8 +16,6 @@ function renderPage(t, detail, status = 'DRAFT') {
   const previousWindow = global.window
   const previousDocument = global.document
   global.window = {
-    confirm: message => { calls.push(['confirm', message]); return confirmed },
-    prompt: () => 'เหตุผล',
     print: () => calls.push(['print']),
   }
   global.document = { title: 'Commission' }
@@ -46,6 +44,13 @@ function renderPage(t, detail, status = 'DRAFT') {
     '@/store/auth': { useAuthStore: () => ({ user: { id: 'sale', role: 'admin' } }) },
     '@/lib/commissionApproval': { canApproveCommission: () => status === 'IN_REVIEW' },
     '@/components/CommissionPrint': { __esModule: true, default: () => null },
+    '@/components/ConfirmDialog': {
+      useConfirmDialog: () => ({
+        confirm: async options => { calls.push(['confirm', options]); return confirmed ? { reason: 'เหตุผล' } : null },
+        dialog: null,
+      }),
+    },
+    '@/lib/commissionConfirm': { commissionActionConfirm: (action, requestNo) => ({ title: action, message: requestNo }) },
     'react-hot-toast': { __esModule: true, default: { success: () => {}, error: () => {} } },
   }
   const filename = path.join(__dirname, '..', 'src', 'app', '(app)', 'commissions', ...(detail ? ['[id]'] : []), 'page.tsx')
@@ -105,7 +110,6 @@ test('detail buttons confirm printing, draft actions and back navigation', async
     ['พิมพ์', 'print'], ['Submit', 'submit'], ['อัปเดตยอดจาก WO', 'update'],
     ['Cancel', 'cancel'], ['กลับไปหน้ารายการ Commission', 'push'],
   ]) await checkConfirmation(page, label, effect)
-  assert.equal(global.document.title, 'Commission')
   assert.equal(page.button('พิมพ์').props.className, 'btn-outline')
   assert.equal(page.button('อัปเดตยอดจาก WO').props.className, 'btn-outline')
   assert.equal(page.button('Cancel').props.className, 'btn-danger')
@@ -121,6 +125,16 @@ test('detail approval and payment buttons require confirmation', async t => {
       const page = renderPage(t, true, status)
       for (const [label, effect] of buttons) await checkConfirmation(page, label, effect)
     })
+  }
+})
+
+test('return and reject send the reason entered in the dialog', async t => {
+  const page = renderPage(t, true, 'IN_REVIEW')
+  page.confirm(true)
+  for (const label of ['Return', 'Reject']) {
+    page.calls.length = 0
+    await page.button(label).props.onClick()
+    assert.equal(page.calls.find(call => call[0] === label.toLowerCase()).at(-1), 'เหตุผล')
   }
 })
 
