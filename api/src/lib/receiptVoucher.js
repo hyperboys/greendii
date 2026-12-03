@@ -12,6 +12,8 @@ const RECEIPT_INCLUDE = {
   attachments: { select: { id: true, originalName: true, fileUrl: true, mimeType: true, uploadedAt: true }, orderBy: { uploadedAt: 'asc' } },
 };
 const cents = value => moneyCents(String(value), 'จำนวนเงิน');
+// Re-validation on confirm reads Prisma Decimal values from the saved RV.
+const amountInput = value => value && typeof value === 'object' && typeof value.toFixed === 'function' ? value.toString() : value;
 const settlement = row => cents(row.receivedAmount) + cents(row.whtAmount) + cents(row.bankFee);
 const remainingSettlement = (row, dishonoured) => settlement(row) - (dishonoured ? cents(row.receivedAmount) : 0);
 function limited(value, label, max = 300, required = false) {
@@ -78,9 +80,9 @@ async function receiptData(tx, body, previous, strictLinks = false) {
     const invoice = invoices.get(ids[seq]);
     if (invoice.lifecycleVersion !== 1 || invoice.status !== 'approved') invalid('รับได้เฉพาะ Invoice ใหม่ที่ยืนยันแล้ว ไม่ใช่ Legacy/Draft/ยกเลิก', 409);
     if (invoice.customerId !== customerId) invalid('Invoice ไม่ใช่ของลูกค้าที่เลือก');
-    const r = moneyCents(row.receivedAmount, 'เงินเข้าสุทธิ');
-    const w = moneyCents(row.whtAmount ?? 0, 'WHT');
-    const f = moneyCents(row.bankFee ?? 0, 'ค่าธรรมเนียม');
+    const r = moneyCents(amountInput(row.receivedAmount), 'เงินเข้าสุทธิ');
+    const w = moneyCents(amountInput(row.whtAmount ?? 0), 'WHT');
+    const f = moneyCents(amountInput(row.bankFee ?? 0), 'ค่าธรรมเนียม');
     const total = r + w + f;
     if (!total || total > cents(invoice.outstandingAmount)) invalid('ยอดลดหนี้ต้องมากกว่า 0 และไม่เกินค้างรับปัจจุบัน');
     await assertAvailableSettlement(tx, invoice, total, { rv: previous?.id });

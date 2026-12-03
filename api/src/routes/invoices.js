@@ -6,8 +6,8 @@ const { generateNextRunningNumber, previewNextRunningNumber, getYYMM } = require
 const { recordAuditLog } = require('../lib/auditTrail');
 const { getPagination, paginated } = require('../lib/pagination');
 const { invalid, text } = require('../lib/deliveryOrder');
-const { INVOICE_INCLUDE, lockInvoice, assertInvoiceVersion, assertNoInvoiceDependents, invoiceData } = require('../lib/invoice');
-const { arActionPermission, arTransition, arEditable } = require('../lib/arApproval');
+const { INVOICE_INCLUDE, lockInvoice, assertInvoiceVersion, invoiceEditable, hasInvoiceDependents, assertNoInvoiceDependents, invoiceData } = require('../lib/invoice');
+const { arActionPermission, arTransition } = require('../lib/arApproval');
 
 router.use(authenticate);
 async function canWrite(req, res, next) {
@@ -44,7 +44,8 @@ router.get('/sources', canWrite, async (req, res, next) => {
     if (exceptId) {
       const editing = await prisma.invoice.findUnique({ where: { id: exceptId } });
       if (!editing) invalid('ไม่พบ Invoice', 404);
-      if (editing.lifecycleVersion !== 1 || !arEditable(editing)) invalid('แก้ไขได้เฉพาะ Invoice Draft/ส่งกลับ', 409);
+      if (!invoiceEditable(editing)) invalid('สถานะ Invoice นี้ไม่สามารถแก้ไขได้', 409);
+      await assertNoInvoiceDependents(prisma, editing.id);
     }
     res.json(await prisma.provisionalDeliveryOrder.findMany({
       where: { status: { not: 'cancelled' }, invoices: { none: { status: { not: 'cancelled' },
@@ -107,13 +108,14 @@ router.get('/:id', async (req, res, next) => {
   try {
     const doc = await prisma.invoice.findUnique({ where: { id: req.params.id }, include: INVOICE_INCLUDE });
     if (!doc) invalid('ไม่พบ Invoice', 404);
-    const [history, createdBy] = await Promise.all([
+    const [history, createdBy, hasDependents] = await Promise.all([
       prisma.auditLog.findMany({ where: { entityType: 'invoice', entityId: doc.id },
         select: { id: true, action: true, reason: true, performedBy: { select: { fullName: true } }, createdAt: true },
         orderBy: { createdAt: 'desc' }, take: 50 }),
       doc.salesId ? prisma.user.findUnique({ where: { id: doc.salesId }, select: { fullName: true } }) : null,
+      hasInvoiceDependents(prisma, doc.id),
     ]);
-    res.json({ ...doc, history, createdBy });
+    res.json({ ...doc, history, createdBy, canEdit: invoiceEditable(doc) && !hasDependents });
   } catch (error) { next(error); }
 });
 
@@ -162,11 +164,16 @@ router.put('/:id', canWrite, async (req, res, next) => {
     const result = await prisma.$transaction(async tx => {
       const previous = await lockInvoice(tx, req.params.id);
       assertInvoiceVersion(previous, req.body.updatedAt);
-      if (!arEditable(previous)) invalid('แก้ไขได้เฉพาะ Invoice Draft/ส่งกลับ', 409);
+      if (!invoiceEditable(previous)) invalid('สถานะ Invoice นี้ไม่สามารถแก้ไขได้', 409);
       await assertNoInvoiceDependents(tx, previous.id);
+      const approved = previous.status === 'approved';
+      if (approved && Number(previous.outstandingAmount) !== Number(previous.netAmount)) {
+        invalid('ยอดค้างรับไม่ตรงยอดสุทธิ กรุณาตรวจสอบธุรกรรมก่อนแก้ไข', 409);
+      }
       const { items, ...data } = await invoiceData(tx, req.body, previous);
+      if (approved && Number(data.netAmount) <= 0) invalid('ยอดสุทธิต้องมากกว่า 0 สำหรับ Invoice ที่ยืนยันแล้ว');
       const doc = await tx.invoice.update({ where: { id: previous.id },
-        data: { ...data, outstandingAmount: 0, items: { deleteMany: {}, create: items } }, include: INVOICE_INCLUDE });
+        data: { ...data, outstandingAmount: approved ? data.netAmount : 0, items: { deleteMany: {}, create: items } }, include: INVOICE_INCLUDE });
       await recordAuditLog({ entityType: 'invoice', entityId: doc.id, docNo: doc.ivNo, action: 'update', oldValue: previous, newValue: doc, req }, tx);
       return doc;
     });

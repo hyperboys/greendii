@@ -14,6 +14,7 @@ export type ReusableInvoiceNumber = {
 export type Invoice = Omit<InvoiceInput, "items" | "updatedAt"> & {
   accountingApproval?: import("./accounting-approval").ApprovalSnapshot | null;
   id: string; ivNo: string; status: string; lifecycleVersion: number; updatedAt: string; dueDate: string;
+  canEdit?: boolean;
   confirmedAt?: string | null; customerName?: string | null; customerCode?: string | null;
   customer?: DeliveryOrder["customer"]; provisionalDeliveryOrder?: { id: string; soNo: string } | null;
   reissuedFrom?: Pick<ReusableInvoiceNumber, "id" | "ivNo"> | null;

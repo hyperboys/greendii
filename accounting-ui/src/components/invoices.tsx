@@ -64,7 +64,8 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
   const [workOrderError, setWorkOrderError] = useState("");
   const isForm = mode === "new" || mode === "edit";
   const linked = Boolean(form.provisionalDeliveryOrderId);
-  const sourceEditable = isEditableArDocument(doc);
+  const sourceEditable = doc?.lifecycleVersion === 1 && doc.canEdit !== false &&
+    (isEditableArDocument(doc) || doc.status === "approved");
   // Edit mode waits for the document; new mode must not refetch when loading flips.
   const sourceReady = mode !== "edit" || (!loading && sourceEditable);
   const invoiceMonth = form.ivDate.slice(0, 7);
@@ -210,7 +211,7 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
   }
 
   if (isForm && !canWrite) return <p role="alert">ไม่มีสิทธิ์สร้างหรือแก้ไข Invoice</p>;
-  const editable = isEditableArDocument(doc);
+  const editable = sourceEditable;
   const selectedReusableNumber = reusableNumbers.find(number => number.id === form.reuseInvoiceId)?.ivNo;
   const displayedInvoiceNo = selectedReusableNumber || nextInvoiceNo;
   return <div className="iv-page mx-auto min-w-0 max-w-6xl">
@@ -221,7 +222,8 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
         {mode !== "list" && <Link className={button} href={base}>กลับรายการ Invoice</Link>}
         {mode === "list" && canWrite && <Link className={primary} href={`${base}/new`}>สร้าง Invoice</Link>}
         {mode === "view" && doc && !loading && !loadError && <>
-          {canWrite && editable && <><Link className={button} href={`${base}/${doc.id}/edit`}>แก้ไข</Link>{legacyApprovalControlVisible("confirm", chainManaged) && <button className={primary} disabled={saving} onClick={() => setAction("confirm")}>ยืนยันตั้งหนี้</button>}</>}
+          {canWrite && editable && <Link className={button} href={`${base}/${doc.id}/edit`}>แก้ไข</Link>}
+          {canWrite && isEditableArDocument(doc) && legacyApprovalControlVisible("confirm", chainManaged) && <button className={primary} disabled={saving} onClick={() => setAction("confirm")}>ยืนยันตั้งหนี้</button>}
           {canWrite && doc.lifecycleVersion === 1 && ["draft", "returned", "pending", "rejected", "approved"].includes(doc.status) && <button className={`${button} text-red-700`} disabled={saving} onClick={() => setAction("cancel")}>ยกเลิก Invoice</button>}
           {doc.lifecycleVersion === 1 && doc.status === "approved" && <button className={button} disabled={print.printing || saving} onClick={() => void print.requestPrint(async onReady => {
             const template = await import("@/components/invoice-document");
@@ -243,6 +245,7 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
     </div>}
     {isForm && !loading && !loadError && (mode === "new" || editable) && <ManualSubmitForm onSubmit={save} className="iv-no-print space-y-5">
       <fieldset disabled={saving} className="min-w-0 space-y-5">
+        {mode === "edit" && doc?.status === "approved" && <p className="rounded border bg-amber-50 p-3 text-sm">แก้ไข Invoice ที่ยืนยันแล้วได้เมื่อไม่มี BI/RV/CN ที่ยังไม่ยกเลิกอ้างอิง การบันทึกจะคงเลขและสถานะยืนยันแล้ว พร้อมปรับยอดค้างรับตามยอดสุทธิใหม่</p>}
         {mode === "new" && <p className="rounded border bg-white p-3 text-sm">
           เลข Invoice ที่จะใช้: <strong>{displayedInvoiceNo || (numberPreviewError ? "ตรวจสอบเลขไม่สำเร็จ" : "กำลังตรวจสอบ...")}</strong>
           {!selectedReusableNumber && <span className="ml-1 text-gray-600">(เลขตัวอย่าง อาจเปลี่ยนหากมีผู้สร้างเอกสารพร้อมกัน)</span>}
@@ -265,7 +268,7 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
             {!reuseLoading && !reuseError && reusableNumbers.length === 0 && <span className="block text-sm text-gray-500">ไม่มีเลข Invoice ที่ยกเลิกและนำกลับมาใช้ได้ในเดือนนี้</span>}
           </label>}
           <SearchableSelect label="ลูกค้า" required value={customer ? form.customerId : ""} selectedLabel={customer ? `${customer.code || ""} — ${customer.name}` : ""} placeholder="เลือกลูกค้า" searchPlaceholder="พิมพ์รหัส / ชื่อ" options={customers.map(item => ({ value: item.id, label: `${item.code || ""} — ${item.name}` }))} onChange={chooseCustomer} />
-          {linked && <p className="text-sm text-gray-600 md:col-span-2">ข้อมูลคัดลอกจาก SO สามารถแก้ไขใน Invoice Draft ได้ รวมลูกค้าและ SO อ้างอิง โดยไม่เปลี่ยนข้อมูล SO ต้นฉบับ การเลือก SO ใหม่จะคัดลอกข้อมูลใหม่ทับช่องที่ดึงจาก SO การเลือกไม่อ้างอิง SO จะเก็บข้อมูลที่กรอกไว้</p>}
+          {linked && <p className="text-sm text-gray-600 md:col-span-2">ข้อมูลคัดลอกจาก SO สามารถแก้ไขใน Invoice ได้ รวมลูกค้าและ SO อ้างอิง โดยไม่เปลี่ยนข้อมูล SO ต้นฉบับ การเลือก SO ใหม่จะคัดลอกข้อมูลใหม่ทับช่องที่ดึงจาก SO การเลือกไม่อ้างอิง SO จะเก็บข้อมูลที่กรอกไว้</p>}
           <label>สาขาลูกค้า<select className={control} value={form.customerBranchId || ""} onChange={event => {
             const branchId = event.target.value;
             if (customer && branchId) setForm(previous => ({ ...previous, ...branchDefaults(customer, branchId) }));
@@ -294,10 +297,10 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
           <dl className="space-y-2">{[["รวมเงิน", totals.subTotal], ["ส่วนลดท้ายเอกสาร", form.discount], ["ยอดก่อน VAT", totals.taxableAmount], ["VAT", totals.vat], ["ยอดสุทธิ", totals.netAmount]].map(([label, amount]) => <div key={label} className="flex justify-between gap-2 border-b"><dt>{label}</dt><dd>{money(amount)}</dd></div>)}</dl>
         </section>
         <label className="block">หมายเหตุ<textarea className={control} value={form.remark} onChange={event => setForm(previous => ({ ...previous, remark: event.target.value }))} /></label>
-        <button className={primary} type="submit">{saving ? "กำลังบันทึก..." : "บันทึก Draft"}</button>
+        <button className={primary} type="submit">{saving ? "กำลังบันทึก..." : doc?.status === "approved" ? "บันทึกการแก้ไข" : "บันทึก Draft"}</button>
       </fieldset>
     </ManualSubmitForm>}
-    {mode === "edit" && !loading && doc && !editable && <p role="alert">แก้ไขได้เฉพาะ Draft ในวงจรใหม่ เอกสาร Legacy/ยืนยัน/ยกเลิกแล้วเป็นแบบอ่านอย่างเดียว</p>}
+    {mode === "edit" && !loading && doc && !editable && <p role="alert">แก้ไขได้เฉพาะ Invoice Draft/ส่งกลับ/ยืนยันแล้วในวงจรใหม่ที่ไม่มี BI/RV/CN ที่ยังไม่ยกเลิกอ้างอิง เอกสาร Legacy/รออนุมัติ/ปฏิเสธ/ยกเลิกแล้วเป็นแบบอ่านอย่างเดียว</p>}
     {mode === "view" && doc && !loading && !loadError && <>
       <div className="iv-no-print mb-4 empty:hidden"><AccountingApprovalPanel docType="invoice" hideWhenEmpty document={doc} canSubmit={canWrite} onChanged={() => setReload(value => value + 1)} onModeChange={setChainManaged} /></div>
       <div className="iv-no-print mb-4 space-y-4">
@@ -308,7 +311,7 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
           {doc.lifecycleVersion !== 1 && <p className="text-amber-800">Legacy: คงยอดและสถานะเดิม ไม่แก้ไข/ยืนยัน/ยกเลิกผ่านวงจรใหม่โดยอัตโนมัติ ต้องตรวจข้อมูลก่อนย้าย</p>}
         </section>
         {action && <ManualSubmitForm className="space-y-3 rounded border bg-amber-50 p-4" onSubmit={execute}>
-          <p>{action === "confirm" ? `ยืนยันตั้งหนี้ ${money(doc.netAmount)} บาท? หลังยืนยันแก้ไขไม่ได้ และไม่ตัด Stock` : "ยกเลิกและล้างยอดค้างรับได้เฉพาะไม่มี BI/RV/CN ที่ยังไม่ยกเลิกอ้างอิง"}</p>
+          <p>{action === "confirm" ? `ยืนยันตั้งหนี้ ${money(doc.netAmount)} บาท? หลังยืนยันแก้ไขได้เฉพาะเมื่อไม่มี BI/RV/CN ที่ยังไม่ยกเลิกอ้างอิง และไม่ตัด Stock` : "ยกเลิกและล้างยอดค้างรับได้เฉพาะไม่มี BI/RV/CN ที่ยังไม่ยกเลิกอ้างอิง"}</p>
           {action === "cancel" && <label className="block">เหตุผลยกเลิก<textarea required className={control} value={reason} onChange={event => setReason(event.target.value)} /></label>}
           <div className="flex gap-2"><button className={primary} disabled={saving}>{saving ? "กำลังดำเนินการ..." : action === "confirm" ? "ยืนยันตั้งหนี้จริง" : "ยืนยันยกเลิก"}</button><button className={button} type="button" disabled={saving} onClick={() => setAction(null)}>กลับ</button></div>
         </ManualSubmitForm>}

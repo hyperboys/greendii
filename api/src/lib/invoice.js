@@ -1,5 +1,6 @@
 const { deliveryOrderData, lockDeliveryOrder, invalid, text } = require('./deliveryOrder');
 const { CUSTOMER_INCLUDE, invoiceCustomerDefaults } = require('./accountCustomers');
+const { arEditable } = require('./arApproval');
 
 const INVOICE_INCLUDE = {
   customer: { select: { id: true, code: true, name: true } },
@@ -24,13 +25,21 @@ function assertPostedInvoice(doc) {
   }
 }
 
-async function assertNoInvoiceDependents(tx, id) {
+function invoiceEditable(doc) {
+  return doc.lifecycleVersion === 1 && (arEditable(doc) || doc.status === 'approved');
+}
+
+async function hasInvoiceDependents(tx, id) {
   const [bi, rv, cn] = await Promise.all([
     tx.billingNoteInvoice.count({ where: { invoiceId: id, billingNote: { status: { not: 'cancelled' } } } }),
     tx.receiptAllocation.count({ where: { invoiceId: id, receiptVoucher: { status: { not: 'cancelled' } } } }),
     tx.creditNote.count({ where: { invoiceId: id, status: { not: 'cancelled' } } }),
   ]);
-  if (bi || rv || cn) invalid('มี BI/RV/CN ที่ยังไม่ยกเลิกอ้างอิง ไม่สามารถดำเนินการได้', 409);
+  return Boolean(bi || rv || cn);
+}
+
+async function assertNoInvoiceDependents(tx, id) {
+  if (await hasInvoiceDependents(tx, id)) invalid('มี BI/RV/CN ที่ยังไม่ยกเลิกอ้างอิง ไม่สามารถดำเนินการได้', 409);
 }
 
 function assertInvoiceVersion(doc, updatedAt) {
@@ -90,4 +99,4 @@ async function invoiceData(tx, body, previous = null) {
   };
 }
 
-module.exports = { INVOICE_INCLUDE, lockInvoice, assertPostedInvoice, assertNoInvoiceDependents, assertInvoiceVersion, invoiceData };
+module.exports = { INVOICE_INCLUDE, lockInvoice, assertPostedInvoice, invoiceEditable, hasInvoiceDependents, assertNoInvoiceDependents, assertInvoiceVersion, invoiceData };

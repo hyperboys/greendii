@@ -101,6 +101,16 @@ headers and footers disabled.
 
 ### Invoice preprinted layout
 
+Confirmed new-lifecycle Invoices can be edited with the existing `ar.create`
+permission only when no non-cancelled BI, RV or CN references them. Cancelled
+references do not block editing. The detail/edit pages respect this eligibility,
+and saves recheck it under the Invoice row lock with the latest `updatedAt`.
+Saving preserves the number, confirmed status and confirmation date, recalculates
+totals and outstanding debt, and records the before/after audit history atomically.
+Confirmed totals must remain positive; inconsistent outstanding balances block
+editing for reconciliation. Legacy, pending, rejected and cancelled Invoices
+remain read-only. Source SO data is not changed.
+
 Invoice prints data only on A4, with coordinates aligned to the supplied
 `20261109160056176.pdf` reference. Customer details start at 27.5mm from the
 left and 24.5mm from the top; document details start at 153mm from the left.
@@ -114,6 +124,10 @@ Print at 100% scale with browser headers/footers disabled and no additional
 margins. No stationery background, borders, titles or signatures are added.
 Dates use Buddhist years, matching other printed documents. Installed Calibri/Thai
 fallback fonts, approval rules and saved amounts are unchanged.
+All Invoice print text is one point larger: normal text starts at 11 pt,
+SO/page references at 9 pt, and overflow fitting stops at 7 pt. Existing
+coordinates and pagination space are retained; text that still cannot fit
+blocks printing rather than being clipped.
 
 ### Printed document fonts
 
@@ -127,7 +141,7 @@ instead of mixing Century Gothic English with Cordia New Thai. Calibri/Tahoma
 are not bundled; appearance can vary with the installed fonts.
 Document previews and printed output share the same font;
 the normal Accounting screen UI retains Public Sans/Noto Sans Thai.
-Font sizes and page dimensions are unchanged; Invoice coordinates follow the
+Other document font sizes and all page dimensions are unchanged; Invoice coordinates follow the
 reference described above. Recalibrate on the actual printer at 100% scale after changing fonts;
 Invoice remains data-only, without added signatures or form labels.
 
@@ -1306,7 +1320,8 @@ are full pages at `/ar/invoices/new`, `/ar/invoices/:id` and
 `/ar/invoices/:id/edit`.
 
 - New lifecycle invoices start as Draft with zero outstanding balance.
-  Users with `ar.create` can edit Drafts, confirm and cancel; `ar.view` is read-only.
+  Users with `ar.create` can edit Drafts and eligible confirmed Invoices, confirm
+  and cancel; `ar.view` is read-only.
   Confirmation records an audit event, changes status to `approved` (shown as
   confirmed) and sets outstanding to the net amount once. It does not post Stock
   or GL journals and does not run a multi-step approval chain.
@@ -1321,19 +1336,22 @@ are full pages at `/ar/invoices/new`, `/ar/invoices/:id` and
   discount, followed by VAT and the net total.
 - Optional SO selection initializes lines, shipping, credit, VAT and discounts
   from one non-cancelled SO. These fields, customer branch and billing details
-  can be edited before saving and when reopening an Invoice Draft. The API validates
+  can be edited before saving and when reopening an editable Invoice. The API validates
   the submitted Invoice data and recomputes totals; saving never modifies the SO.
-  Drafts may change the customer independently of the SO, select a different SO
+  Editable Invoices may change the customer independently of the SO, select a different SO
   or remove the reference. Choosing another SO copies its defaults again;
   removing the reference retains entered values. Customer changes refresh the
   customer defaults; branch text can be edited independently of master data.
-  The copied Work Order reference can also be changed or removed in a Draft.
+  The copied Work Order reference can also be changed or removed while editable.
   Only one non-cancelled Invoice may reference a given SO, including
   existing legacy links. Cancelled invoices release the SO for a new invoice.
-  Changes retain the Invoice number and audit history; confirmed, cancelled and
+  Changes retain the Invoice number and audit history; cancelled and
   legacy invoices remain read-only. Selecting a source while editing excludes
-  that Draft's own reservation but not any other live Invoice.
-- Confirmed invoices cannot be edited. Cancellation requires a reason, rejects
+  that Invoice's own reservation but not any other live Invoice.
+- Confirmed invoices can be edited only without non-cancelled BI/RV/CN references;
+  cancelled references are allowed. Saves retain confirmed status/date, recompute
+  positive totals and outstanding debt, and audit the changes atomically.
+  Cancellation requires a reason, rejects
   active BI/RV/CN dependencies or an inconsistent remaining balance, and leaves
   the document/history intact with zero outstanding. Invoice writes, BI, RV and CN
   serialize on the same invoice row; SO selection serializes with SO edits/cancel.

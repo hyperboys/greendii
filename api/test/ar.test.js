@@ -130,14 +130,17 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
         return included(doc);
       },
     },
-    billingNoteInvoice: { count: async ({ where }) => state.bi.filter(id => id === where.invoiceId).length, findMany: async () => [] },
+    billingNoteInvoice: { count: async ({ where }) => state.bi.filter(row => typeof row === 'string'
+      ? row === where.invoiceId : row.invoiceId === where.invoiceId && row.status !== where.billingNote.status.not).length, findMany: async () => [] },
     receiptAllocation: { findMany: async () => [], count: async ({ where }) => where.receiptVoucher?.receivedChequeState
       ? state.rvDocs.filter(doc => doc.paymentMethod === 'cheque' && doc.status === 'approved' &&
         where.receiptVoucher.receivedChequeState.in.includes(doc.receivedChequeState))
         .flatMap(doc => doc.allocations).filter(row => row.invoiceId === where.invoiceId).length
-      : state.rv.filter(id => id === where.invoiceId).length },
+      : state.rv.filter(row => typeof row === 'string'
+        ? row === where.invoiceId : row.invoiceId === where.invoiceId && row.status !== where.receiptVoucher.status.not).length },
     creditNote: {
-      count: async ({ where }) => state.cn.filter(id => id === where.invoiceId).length,
+      count: async ({ where }) => state.cn.filter(row => typeof row === 'string'
+        ? row === where.invoiceId : row.invoiceId === where.invoiceId && row.status !== where.status.not).length,
       findMany: async () => [],
       findUnique: async ({ where }) => structuredClone(state.cnDocs.find(row => row.id === where.id)),
       create: async ({ data }) => {
@@ -250,7 +253,28 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   doc = confirmed.find(row => row.status === 200).data;
   assert.equal(doc.status, 'approved');
   assert.equal(doc.outstandingAmount, 65);
-  assert.equal((await request(`/invoices/${id}`, 'PUT', { ...payload, updatedAt: doc.updatedAt })).status, 409);
+  const confirmedAt = doc.confirmedAt, ivNo = doc.ivNo;
+  const approvedEdit = { ...payload, vatConfig: 'NO_VAT', discount: 0, outstandingAmount: 1, status: 'draft' };
+  assert.equal((await request(`/invoices/${id}`)).data.canEdit, true);
+  assert.equal((await request(`/invoices/${id}`, 'PUT', { ...approvedEdit, updatedAt: doc.updatedAt }, 'viewer')).status, 403);
+  assert.equal((await request(`/invoices/${id}`, 'PUT', { ...approvedEdit, updatedAt: '2000-01-01' })).status, 409);
+  assert.equal((await request(`/invoices/${id}`, 'PUT', { ...approvedEdit, discount: 70, updatedAt: doc.updatedAt })).status, 400);
+  const approvedRevision = doc.updatedAt;
+  const updatedApproved = await request(`/invoices/${id}`, 'PUT', { ...approvedEdit, updatedAt: approvedRevision });
+  assert.equal(updatedApproved.status, 200);
+  doc = updatedApproved.data;
+  assert.equal(doc.status, 'approved');
+  assert.equal(doc.ivNo, ivNo);
+  assert.equal(doc.confirmedAt, confirmedAt);
+  assert.equal(doc.netAmount, 70);
+  assert.equal(doc.outstandingAmount, 70);
+  assert.equal((await request(`/invoices/${id}`, 'PUT', { ...approvedEdit, updatedAt: approvedRevision })).status, 409);
+  assert.ok(state.audits.some(log => log.entityId === id && log.action === 'update' &&
+    log.oldValue.status === 'approved' && log.newValue.outstandingAmount === 70));
+  failAudit = true;
+  assert.equal((await request(`/invoices/${id}`, 'PUT', { ...approvedEdit, discount: 1, updatedAt: doc.updatedAt })).status, 500);
+  assert.equal(state.invoices.find(row => row.id === id).outstandingAmount, 70);
+  failAudit = false;
   const paid = (await request('/invoices', 'POST', payload)).data;
   const posted = (await request(`/invoices/${paid.id}/confirm`, 'POST', { updatedAt: paid.updatedAt })).data;
   assert.equal((await request('/receipt-vouchers', 'POST', { customerId: 'foreign', allocations: [{ invoiceId: posted.id, receivedAmount: 1 }] })).status, 404);
@@ -272,8 +296,16 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   assert.equal((await request(`/invoices/${id}/cancel`, 'POST', { updatedAt: doc.updatedAt, reason: 'Blocked by BI' })).status, 409);
   state.bi = [];
   for (const key of ['bi', 'rv', 'cn']) {
-    state[key].push(id);
+    state[key] = [{ invoiceId: id, status: 'draft' }];
+    assert.equal((await request(`/invoices/${id}`)).data.canEdit, false);
+    assert.equal((await request(`/invoices/sources?exceptId=${id}`)).status, 409);
+    assert.equal((await request(`/invoices/${id}`, 'PUT', { ...approvedEdit, updatedAt: doc.updatedAt })).status, 409);
     assert.equal((await request(`/invoices/${id}/cancel`, 'POST', { updatedAt: doc.updatedAt, reason: 'Test' })).status, 409);
+    state[key][0].status = 'cancelled';
+    assert.equal((await request(`/invoices/${id}`)).data.canEdit, true);
+    const afterCancellation = await request(`/invoices/${id}`, 'PUT', { ...approvedEdit, updatedAt: doc.updatedAt });
+    assert.equal(afterCancellation.status, 200, `Cancelled ${key} no longer blocks editing`);
+    doc = afterCancellation.data;
     state[key] = [];
   }
   assert.equal((await request(`/invoices/${id}/cancel`, 'POST', { updatedAt: doc.updatedAt, reason: ' ' })).status, 400);
@@ -416,8 +448,13 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   assert.equal(linkedConfirmed.status, 200);
   linked = linkedConfirmed.data;
   assert.equal(linked.outstandingAmount, 98.5);
-  assert.equal((await request(`/invoices/sources?exceptId=${linked.id}`)).status, 409);
-  assert.equal((await request(`/invoices/${linked.id}`, 'PUT', { ...editedSource, updatedAt: linked.updatedAt })).status, 409);
+  assert.equal((await request(`/invoices/sources?exceptId=${linked.id}`)).status, 200);
+  const linkedEdited = await request(`/invoices/${linked.id}`, 'PUT', { ...editedSource, remark: 'Approved edit', updatedAt: linked.updatedAt });
+  assert.equal(linkedEdited.status, 200);
+  linked = linkedEdited.data;
+  assert.equal(linked.status, 'approved');
+  assert.equal(linked.outstandingAmount, 98.5);
+  assert.deepEqual(source, originalSource, 'Editing an approved Invoice does not mutate its SO');
   await request(`/invoices/${linked.id}/cancel`, 'POST', { updatedAt: linked.updatedAt, reason: 'Replace' });
   const replacement = await request('/invoices', 'POST', editedSource);
   assert.equal(replacement.status, 201);
@@ -766,7 +803,16 @@ test('RV HTTP lifecycle: exact settlement, BI closure/release/reversal, evidence
   assert.equal((await request(`/ar/receipt-vouchers/${doc.id}/confirm`, 'POST', { updatedAt: doc.updatedAt })).status, 500);
   assert.equal(state.invoices[0].outstandingAmount, 1000); assert.equal(state.bills[0].completedAt, null);
   failAudit = false;
+  const { Prisma } = require('@prisma/client');
+  const findReceipt = prisma.receiptVoucher.findUnique;
+  // Saved RV amounts arrive from Prisma as Decimal objects, not JSON numbers.
+  prisma.receiptVoucher.findUnique = async args => {
+    const row = await findReceipt(args);
+    return row && { ...row, allocations: row.allocations.map(line => ({ ...line,
+      receivedAmount: new Prisma.Decimal(line.receivedAmount), whtAmount: new Prisma.Decimal(line.whtAmount), bankFee: new Prisma.Decimal(line.bankFee) })) };
+  };
   const confirmed = await Promise.all([request(`/ar/receipt-vouchers/${doc.id}/confirm`, 'POST', { updatedAt: doc.updatedAt }), request(`/ar/receipt-vouchers/${doc.id}/confirm`, 'POST', { updatedAt: doc.updatedAt })]);
+  prisma.receiptVoucher.findUnique = findReceipt;
   assert.deepEqual(confirmed.map(row => row.status).sort(), [200, 409]); doc = confirmed.find(row => row.status === 200).data;
   assert.equal(state.invoices[0].outstandingAmount, 0); assert.ok(state.bills[0].completedAt);
   assert.equal((await request(`/upload/${attachment.id}`, 'DELETE', { updatedAt: doc.updatedAt })).status, 409);

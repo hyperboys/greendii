@@ -105,18 +105,20 @@ test("Invoice places editable description under product selection and preserves 
   assert.equal(changed[0].partNo, "SAVED-CODE");
 });
 
-test("SO-linked Invoice Drafts allow editing copied fields, customer and saved SO", () => {
+test("SO-linked Draft and eligible confirmed Invoices allow edits while confirmed controls respect server eligibility", () => {
   const saved = {
     ...invoices.newInvoice(), id: "iv", provisionalDeliveryOrderId: "so", customerId: "customer",
     provisionalDeliveryOrder: { id: "so", soNo: "SO-TEST" }, status: "draft", lifecycleVersion: 1,
     workOrderId: "wo1", workOrder: { id: "wo1", woNo: "WO-1" },
-    updatedAt: "revision", customerBranch: "Branch", address: "Edited billing", shippingAddress: "Edited shipping",
+    updatedAt: "revision", canEdit: true, customerBranch: "Branch", address: "Edited billing", shippingAddress: "Edited shipping",
+    subTotal: 100.5, netAmount: 98.5, outstandingAmount: 98.5,
     creditTerm: 15, vatConfig: "NO_VAT", discount: 2,
     items: [{ desc: "Edited line", qty: 4, unit: "box", unitPrice: 25.5, lineDiscount: 1.5 }],
   };
   let cursor = 0;
   let currentForm;
   let selectors = [];
+  let canWrite = true;
   const searchable = load(["components", "searchable-select.tsx"]);
   const { Invoices } = load(["components", "invoices.tsx"], {
     react: {
@@ -136,7 +138,7 @@ test("SO-linked Invoice Drafts allow editing copied fields, customer and saved S
     "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
     "next/navigation": { useRouter: () => ({ push() {} }) }, "@/lib/api": {},
     "@/components/accounting-access-provider": { useAccountingAccess: () => ({}) },
-    "@/lib/accounting-access": { canUseAccounting: () => true },
+    "@/lib/accounting-access": { canUseAccounting: () => canWrite },
     "@/lib/account-customers": load(["lib", "account-customers.ts"]), "@/lib/delivery-order": delivery,
     "@/lib/invoice": invoices, "@/lib/accounting-date": dates,
     "@/components/date-input": load(["components", "date-input.tsx"], { "@/lib/accounting-date": dates }),
@@ -147,11 +149,12 @@ test("SO-linked Invoice Drafts allow editing copied fields, customer and saved S
     "@/components/document-items": documentItems,
     "@/components/invoice-document": { InvoicePrintStyles: () => null },
   });
-  for (const mode of ["new", "edit"]) {
+  for (const [mode, status] of [["new", "draft"], ["edit", "draft"], ["edit", "approved"]]) {
+    saved.status = status;
     cursor = 0;
     selectors = [];
     const html = renderToStaticMarkup(React.createElement(Invoices, { mode, recordId: mode === "edit" ? "iv" : undefined }));
-    assert.match(html, /บันทึก Draft/);
+    assert.match(html, status === "approved" ? /บันทึกการแก้ไข/ : /บันทึก Draft/);
     assert.match(html, /เพิ่มรายการ/);
     assert.match(html, /Edited line/);
     assert.match(html, /สินค้า \/ รายละเอียด/);
@@ -178,6 +181,29 @@ test("SO-linked Invoice Drafts allow editing copied fields, customer and saved S
     assert.equal(currentForm.updatedAt, "revision");
     assert.equal(currentForm.items, beforeClear.items);
   }
+  saved.status = "approved";
+  cursor = 0;
+  const confirmedView = renderToStaticMarkup(React.createElement(Invoices, { mode: "view", recordId: "iv" }));
+  assert.match(confirmedView, /href="\/ar\/invoices\/iv\/edit"/);
+  assert.doesNotMatch(confirmedView, /ยืนยันตั้งหนี้<\/button>/);
+  for (const status of ["approved", "pending", "rejected", "cancelled"]) {
+    saved.status = status;
+    saved.canEdit = false;
+    cursor = 0;
+    const view = renderToStaticMarkup(React.createElement(Invoices, { mode: "view", recordId: "iv" }));
+    assert.doesNotMatch(view, /href="\/ar\/invoices\/iv\/edit"/);
+    cursor = 0;
+    const edit = renderToStaticMarkup(React.createElement(Invoices, { mode: "edit", recordId: "iv" }));
+    assert.doesNotMatch(edit, /บันทึกการแก้ไข|บันทึก Draft/);
+    assert.match(edit, /ไม่มี BI\/RV\/CN ที่ยังไม่ยกเลิกอ้างอิง/);
+  }
+  canWrite = false;
+  saved.status = "approved";
+  saved.canEdit = true;
+  cursor = 0;
+  assert.match(renderToStaticMarkup(React.createElement(Invoices, { mode: "edit", recordId: "iv" })), /ไม่มีสิทธิ์สร้างหรือแก้ไข Invoice/);
+  canWrite = true;
+  saved.status = "draft";
   saved.items = [{ desc: "Edited line", qty: 1, unit: "box", unitPrice: 85000, lineDiscount: 0 }];
   for (const [vatConfig, discount, beforeVat, vat, net] of [
     ["VAT7%", 5000, "80,000.00", "5,600.00", "85,600.00"],
@@ -229,6 +255,7 @@ test("Invoice overlay prints data only, omits preprinted labels/payment/signatur
   assert.match(html, /TAX ID: 123/);
   assert.match(html, /0　วัน/);
   assert.match(html, /class="iv-items"/);
+  assert.match(html, /text-\[12pt\]/);
   assert.match(html, /text-\[10pt\]/);
   assert.match(html, /TAX ID: 123/);
   assert.doesNotMatch(html, /<table|<img|<svg|RECEIPT|ผู้รับเงิน|Paid by|<h1|ใบเสร็จ/);
@@ -240,7 +267,7 @@ test("Invoice overlay prints data only, omits preprinted labels/payment/signatur
 
 test("Invoice data-only coordinates follow the reference PDF header, seven item columns and final totals", () => {
   const doc = {
-    ...invoices.newInvoice(), ivDate: "2026-11-10", ivNo: "IV-REFERENCE",
+    ...invoices.newInvoice(), ivDate: "2026-11-10", ivNo: "IV-REFERENCE", provisionalDeliveryOrder: { id: "so", soNo: "SO-HIDDEN" },
     customerCode: "T027", customerName: "Reference Customer", customerBranch: "00000",
     taxId: "1234567890123", address: "Address line one\nAddress line two", customerPoNo: "PO-REFERENCE",
     responsibleSaleName: "Salesperson", creditTerm: 30, dueDate: "2026-12-10",
@@ -267,12 +294,13 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
   assert.equal((html.match(/>1\.00<\/div>/g) || []).length, 2);
   assert.equal((html.match(/>Lot<\/div>/g) || []).length, 2);
   assert.match(html, /ห้าหมื่นแปดพันสามร้อยสิบห้าบาทถ้วน/);
-  assert.doesNotMatch(html, /Reference Customer สำนักงานใหญ่|\(Lot\)|>0\.00<\/div>|1\/1/);
+  assert.doesNotMatch(html, /Reference Customer สำนักงานใหญ่|\(Lot\)|>0\.00<\/div>|1\/1|SO-HIDDEN/);
   const styles = invoicePrint.InvoicePrintStyles({ allowed: true }).props.children;
-  assert.match(html, /data-print-size="10" class="iv-value iv-single-line" style="left:27\.5mm;top:30mm;width:105mm;height:5\.5mm;font-size:10pt"/);
-  assert.match(html, /data-print-size="10" class="iv-value" style="left:27\.5mm;top:35\.5mm;width:105mm;height:12mm;font-size:10pt"/);
-  assert.match(html, /data-print-size="10" class="iv-value iv-single-line" style="left:53mm;top:24\.5mm;width:39mm;height:5\.5mm;font-size:10pt"/);
-  assert.match(html, /data-print-size="10" class="iv-value iv-single-line" style="left:93mm;top:24\.5mm;width:39\.5mm;height:5\.5mm;font-size:10pt"/);
+  assert.match(html, /data-print-size="12" class="iv-value iv-single-line" style="left:27\.5mm;top:30mm;width:105mm;height:5\.5mm;font-size:12pt"/);
+  assert.match(html, /data-print-size="12" class="iv-value" style="left:27\.5mm;top:35\.5mm;width:105mm;height:12mm;font-size:12pt"/);
+  assert.match(html, /data-print-size="12" class="iv-value iv-single-line" style="left:53mm;top:24\.5mm;width:39mm;height:5\.5mm;font-size:12pt"/);
+  assert.match(html, /data-print-size="12" class="iv-value iv-single-line" style="left:93mm;top:24\.5mm;width:39\.5mm;height:5\.5mm;font-size:12pt"/);
+  assert.match(styles, /#iv-print-doc \{ font-size: 12pt; \}/);
   assert.match(styles, /\.iv-value\.iv-single-line \{ white-space: nowrap; \}/);
   assert.match(styles, /left: 8\.5mm; top: 68\.5mm; width: 185mm/);
   assert.match(styles, /grid-template-columns: 22mm 74\.5mm 7mm 11\.5mm 25mm 22mm 23mm/);
@@ -305,7 +333,7 @@ test("Invoice pagination reserves footer space and prints long descriptions, uni
   assert.doesNotMatch(html, />7%<\/div>/);
 });
 
-test("Invoice fit starts customer fields smaller, shrinks long values and blocks overflow", async () => {
+test("Invoice fit increases default and minimum sizes by one point, fits long values and blocks overflow", async () => {
   const field = (preferred, maximum) => ({
     dataset: preferred ? { printSize: String(preferred) } : {},
     style: { fontSize: "" }, clientHeight: 20, clientWidth: 100,
@@ -313,7 +341,7 @@ test("Invoice fit starts customer fields smaller, shrinks long values and blocks
     scrollWidth: 100,
   });
   for (const overflow of [false, true]) {
-    const fields = [field(10, 10), field(10, 8), field(null, 10), field(10, overflow ? 5 : 6)];
+    const fields = [field(12, 12), field(12, 10), field(null, 12), field(12, overflow ? 7 : 8)];
     let effect, fitError;
     const ready = [];
     const { InvoiceDocument } = load(["components", "invoice-document.tsx"], {
@@ -326,7 +354,7 @@ test("Invoice fit starts customer fields smaller, shrinks long values and blocks
     InvoiceDocument({ document: { ...invoices.newInvoice(), netAmount: 0 }, onReady: value => ready.push(value) });
     effect();
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(fields.map(item => item.style.fontSize), ["10pt", "8pt", "10pt", "6pt"]);
+    assert.deepEqual(fields.map(item => item.style.fontSize), ["12pt", "10pt", "12pt", "8pt"]);
     assert.equal(fitError, overflow);
     assert.deepEqual(ready, [false, !overflow]);
   }
