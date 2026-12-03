@@ -738,10 +738,13 @@ model CommissionRequestDetail {
   commissionBaseSnapshot Decimal           @map("commission_base_snapshot") @db.Decimal(18, 2)
   commissionRateSnapshot Decimal           @map("commission_rate_snapshot") @db.Decimal(9, 6)
   commissionAmount       Decimal           @map("commission_amount") @db.Decimal(18, 2)
+  customerCommissionAmount Decimal         @default(0) @map("customer_commission_amount") @db.Decimal(18, 2)
   paidAmount             Decimal           @default(0) @map("paid_amount") @db.Decimal(18, 2)
   lineStatus             String            @default("RESERVED") @map("line_status")
   createdAt              DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  invoiceAttachments Attachment[]
 
   @@index([commissionRequestId])
   @@index([workId])
@@ -1111,8 +1114,11 @@ model Attachment {
   stockReturn         StockReturn?       @relation(fields: [stockReturnId], references: [id], onDelete: Restrict)
   commissionRequestId String?            @map("commission_request_id")
   commissionRequest   CommissionRequest? @relation(fields: [commissionRequestId], references: [id], onDelete: Cascade)
+  commissionRequestDetailId String? @map("commission_request_detail_id")
+  commissionRequestDetail CommissionRequestDetail? @relation(fields: [commissionRequestDetailId], references: [id], onDelete: Cascade)
   uploadedAt          DateTime           @default(now()) @db.Timestamptz(3)
 
+  @@index([commissionRequestDetailId])
   @@index([purchaseOrderId])
   @@index([receiptVoucherId], map: "attachments_receipt_idx")
   @@index([paymentVoucherId], map: "attachments_payment_idx")

@@ -11,6 +11,7 @@ import type {
   WorkOrderEmailRecipientPreset,
   PaginatedList,
   CommissionRequest,
+  CommissionRequestDetail,
 } from '@/types'
 
 // ─── AXIOS INSTANCE ──────────────────────────────────────────────────────────
@@ -345,6 +346,8 @@ export const CommissionsAPI = {
     http.put<CommissionRequest>(`/commissions/${id}`, { workIds, rowVersion }).then(r => r.data),
   updateCover: (id: string, data: { saleIdCardText: string; customerIdCardText: string; coverRemark: string; rowVersion: number }) =>
     http.put<CommissionRequest>(`/commissions/${id}/cover`, data).then(r => r.data),
+  updateCustomerCommission: (id: string, detailId: string, customerCommissionAmount: string, rowVersion: number) =>
+    http.put<CommissionRequestDetail>(`/commissions/${id}/details/${detailId}`, { customerCommissionAmount, rowVersion }).then(r => r.data),
   submit: (id: string, comment?: string) =>
     http.post<CommissionRequest>(`/commissions/${id}/submit`, { comment }).then(r => r.data),
   approve: (id: string, rowVersion: number, comment?: string) =>

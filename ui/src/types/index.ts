@@ -702,6 +702,7 @@ export interface CommissionRequestDetail {
   commissionBaseSnapshot: number | string
   commissionRateSnapshot: number | string
   commissionAmount: number | string
+  customerCommissionAmount?: number | string
   paidAmount: number | string
   lineStatus: string
   work?: WorkOrder
@@ -752,6 +753,7 @@ export interface Attachment {
   mimeType: string
   size: number
   category?: string
+  commissionRequestDetailId?: string | null
   poAmount?: number
   fileUrl?: string
   uploadedAt: string

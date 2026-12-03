@@ -5,11 +5,11 @@ const path = require('node:path')
 const ts = require('typescript')
 const React = require('react')
 
-function renderPage(t, detail, status = 'DRAFT') {
+function renderPage(t, detail, status = 'DRAFT', attachments = []) {
   const doc = {
     id: 'commission-1', requestNo: 'CR261200004', status, saleUserId: 'sale',
     requestDate: '2026-12-03', totalCommissionAmount: 100, currentApprovalStep: 1,
-    rowVersion: 1,
+    rowVersion: 1, attachments,
     details: [{ id: 'detail-1', workId: 'work-1' }],
   }
   const calls = []
@@ -35,7 +35,7 @@ function renderPage(t, detail, status = 'DRAFT') {
       }]),
   )
   const states = detail
-    ? [doc, false, false, '', '100', '', '', false, false, { saleIdCardText: '', customerIdCardText: '', coverRemark: '' }]
+    ? [doc, false, false, '', '100', '', '', false, false, { saleIdCardText: '', customerIdCardText: '', coverRemark: '' }, { editId: null, busy: false }]
     : [[], [doc], ['work-1'], false, false]
   let stateIndex = 0
   const mocks = {
@@ -46,13 +46,17 @@ function renderPage(t, detail, status = 'DRAFT') {
     'next/navigation': { useParams: () => ({ id: doc.id }), useRouter: () => ({ push: route => calls.push(['push', route]) }) },
     '@/lib/api': {
       CommissionsAPI: api,
-      UploadAPI: { upload: async (...args) => calls.push(['upload', ...args]) },
+      UploadAPI: {
+        upload: async (...args) => calls.push(['upload', ...args]),
+        delete: async (...args) => calls.push(['deleteAttachment', ...args]),
+      },
       downloadBlob: (blob, filename) => calls.push(['download', filename]),
       resolveFileUrl: value => value,
     },
     '@/store/auth': { useAuthStore: () => ({ user: { id: 'sale', role: 'admin' } }) },
     '@/lib/commissionApproval': { canApproveCommission: () => status === 'IN_REVIEW' },
     '@/components/CommissionPrint': { __esModule: true, default: () => null },
+    '@/components/CommissionWorkRow': { __esModule: true, default: () => null },
     '@/components/ConfirmDialog': {
       useConfirmDialog: () => ({
         confirm: async options => { calls.push(['confirm', options]); return confirmed ? { reason: 'เหตุผล' } : null },
@@ -100,6 +104,7 @@ function renderPage(t, detail, status = 'DRAFT') {
     buttons,
     fileInput,
     inputs,
+    text: () => { stateIndex = 0; return text(module.exports.default()) },
     rerender,
     submitCover: () => coverForm.props.onSubmit({ preventDefault() {} }),
     confirm: value => { confirmed = value },
@@ -196,6 +201,123 @@ test('return and reject send the reason entered in the dialog', async t => {
     await page.button(label).props.onClick()
     assert.equal(page.calls.find(call => call[0] === label.toLowerCase()).at(-1), 'เหตุผล')
   }
+})
+
+test('ID card files upload with their own category and are shown only in their own section', async t => {
+  const page = renderPage(t, true, 'DRAFT', [
+    { id: 'att-sale', originalName: 'sale-card.png', mimeType: 'image/png', category: 'commission-sale-id-card', fileUrl: '/uploads/sale.png' },
+    { id: 'att-general', originalName: 'general.pdf', mimeType: 'application/pdf', category: 'commission', fileUrl: '/uploads/general.pdf' },
+  ])
+  assert.ok(page.text().includes('sale-card.png'))
+  assert.equal(page.text().split('sale-card.png').length - 1, 1)
+  assert.equal(page.text().includes('general.pdf'), false)
+  page.confirm(true)
+  for (const category of ['commission-sale-id-card', 'commission-customer-id-card']) {
+    page.calls.length = 0
+    const target = { files: [{ name: 'card.jpg' }], value: 'card.jpg' }
+    page.inputs[category].props.onChange({ target })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(target.value, '')
+    assert.deepEqual(page.calls.find(call => call[0] === 'upload').slice(2), [{ commissionRequestId: 'commission-1', category }])
+  }
+  page.calls.length = 0
+  await page.button('ลบ sale-card.png').props.onClick()
+  assert.deepEqual(page.calls.find(call => call[0] === 'deleteAttachment'), ['deleteAttachment', 'att-sale'])
+})
+
+test('ID card files cannot be changed after submission', t => {
+  const page = renderPage(t, true, 'IN_REVIEW', [
+    { id: 'att-sale', originalName: 'sale-card.png', mimeType: 'image/png', category: 'commission-sale-id-card', fileUrl: '/uploads/sale.png' },
+  ])
+  assert.equal(page.inputs['commission-sale-id-card'], undefined)
+  assert.equal(page.buttons.some(button => button.props['aria-label'] === 'ลบ sale-card.png'), false)
+})
+
+test('Work row expands inline, saves Customer Commission and manages per-line invoices without dialogs', async () => {
+  const filename = path.join(__dirname, '..', 'src', 'components', 'CommissionWorkRow.tsx')
+  const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText
+  const states = []
+  let index = 0
+  const saving = { current: false }
+  const calls = []
+  const mocks = {
+    react: {
+      ...React,
+      useRef: () => saving,
+      useState: initial => {
+        const key = index++
+        if (!(key in states)) states[key] = initial
+        return [states[key], value => { states[key] = typeof value === 'function' ? value(states[key]) : value }]
+      },
+    },
+    '@/lib/api': {
+      CommissionsAPI: { updateCustomerCommission: async (...args) => { calls.push(['amount', ...args]) } },
+      UploadAPI: { upload: async (...args) => calls.push(['upload', ...args]), delete: async id => calls.push(['delete', id]) },
+      resolveFileUrl: value => value,
+    },
+  }
+  const module = { exports: {} }
+  new Function('require', 'module', 'exports', compiled)(
+    name => Object.hasOwn(mocks, name) ? mocks[name] : require(name), module, module.exports,
+  )
+  const props = {
+    detail: { id: 'line-1', workNo: 'WO1', commissionAmount: 100, customerCommissionAmount: 0 },
+    requestId: 'request-1', rowVersion: 4, canEdit: true, disabled: false,
+    attachments: [
+      { id: 'iv', category: 'commission-invoice', commissionRequestDetailId: 'line-1', originalName: 'invoice.pdf', fileUrl: '/iv.pdf' },
+      { id: 'other', category: 'commission-invoice', commissionRequestDetailId: 'line-2', originalName: 'other.pdf', fileUrl: '/other.pdf' },
+    ],
+    onSaved: () => calls.push(['reload']),
+    onEditing: dirty => calls.push(['editing', dirty]),
+    onBusy: busy => calls.push(['busy', busy]),
+  }
+  const render = () => {
+    index = 0
+    const nodes = []
+    const visit = node => {
+      if (Array.isArray(node)) return node.forEach(visit)
+      if (!node?.props) return
+      nodes.push(node)
+      visit(node.props.children)
+    }
+    visit(module.exports.default(props))
+    return nodes
+  }
+  const text = node => Array.isArray(node) ? node.map(text).join('') : node?.props ? text(node.props.children) : String(node ?? '')
+  let nodes = render()
+  assert.equal(nodes.find(node => node.props.id === 'commission-work-line-1').props.hidden, true)
+  nodes.find(node => node.props['aria-expanded'] !== undefined).props.onClick()
+  nodes = render()
+  assert.equal(nodes.find(node => node.props.id === 'commission-work-line-1').props.hidden, false)
+  assert.equal(nodes.filter(node => node.type === 'a').length, 1)
+  assert.equal(nodes.find(node => node.type === 'a').props.children, 'invoice.pdf')
+  nodes.find(node => node.props.type === 'number').props.onChange({ target: { value: '25.50' } })
+  nodes = render()
+  assert.equal(nodes.find(node => node.props.type === 'file').props.disabled, true)
+  nodes.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls.find(call => call[0] === 'amount'), ['amount', 'request-1', 'line-1', '25.50', 4])
+  props.detail.customerCommissionAmount = '25.5'
+  nodes = render()
+  const files = [{ name: 'new.pdf' }]
+  nodes.find(node => node.props.type === 'file').props.onChange({ target: { files, value: '' } })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls.find(call => call[0] === 'upload'), ['upload', files, {
+    category: 'commission-invoice', commissionRequestId: 'request-1', commissionRequestDetailId: 'line-1',
+  }])
+  nodes = render()
+  nodes.find(node => node.type === 'button' && text(node) === 'ลบ').props.onClick()
+  assert.equal(calls.some(call => call[0] === 'delete'), false)
+  nodes = render()
+  nodes.find(node => node.type === 'button' && text(node) === 'ยืนยันลบ').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls.find(call => call[0] === 'delete'), ['delete', 'iv'])
+  props.canEdit = false
+  nodes = render()
+  assert.equal(nodes.find(node => node.props.type === 'number').props.readOnly, true)
+  assert.equal(nodes.some(node => node.props.type === 'file'), false)
 })
 
 test('attachment upload is cancelled without uploading and can be selected again', async t => {

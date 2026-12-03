@@ -14,7 +14,11 @@ function loadModule(relativePath) {
     fileName: filename,
   }).outputText
   const module = { exports: {} }
-  const localRequire = name => name === '@/lib/timezone' ? loadModule('lib/timezone.ts') : require(name)
+  const localRequire = name => {
+    if (name === '@/lib/timezone') return loadModule('lib/timezone.ts')
+    if (name === '@/lib/api') return { resolveFileUrl: fileUrl => `https://api.example${fileUrl || ''}` }
+    return require(name)
+  }
   new Function('require', 'module', 'exports', compiled)(localRequire, module, module.exports)
   return module.exports
 }
@@ -60,6 +64,20 @@ test('legacy requests keep blank optional cover fields', () => {
   }
 })
 
+test('cover renders uploaded ID card images under their matching commission entries', () => {
+  const html = render('DRAFT', [], [], {
+    attachments: [
+      { id: 'sale-card', category: 'commission-sale-id-card', originalName: 'sale.png', mimeType: 'image/png', fileUrl: '/uploads/sale.png' },
+      { id: 'customer-card', category: 'commission-customer-id-card', originalName: 'customer.jpg', mimeType: 'image/jpeg', fileUrl: '/uploads/customer.jpg' },
+      { id: 'general', category: 'commission', originalName: 'other.png', mimeType: 'image/png', fileUrl: '/uploads/other.png' },
+    ],
+  })
+  const summary = html.match(/<div class="commission-payment-summary">([\s\S]*?)<div class="commission-signatures">/)[1]
+  assert.match(summary, /commission-identity-item[^>]*>[\s\S]*ค่า Commission Sale[\s\S]*<img[^>]+src="https:\/\/api\.example\/uploads\/sale\.png"/)
+  assert.match(summary, /commission-identity-item[^>]*>[\s\S]*ค่า Commission Customer[\s\S]*<img[^>]+src="https:\/\/api\.example\/uploads\/customer\.jpg"/)
+  assert.doesNotMatch(summary, /other\.png/)
+})
+
 test('cover signatures use the current submission and final approval only', () => {
   const logs = [
     log('submit', 0, 'sale', 'SaleOld', '2026-12-01T01:00:00Z'),
@@ -74,6 +92,19 @@ test('cover signatures use the current submission and final approval only', () =
   assert.match(approved, /DirectorSigned/)
   assert.match(approved, /director User/)
   assert.doesNotMatch(approved, /ManagerCurrent/)
+})
+
+test('cover shows manual Customer Commission per Work and its separate total', () => {
+  const html = render('DRAFT', [], [
+    { id: 'one', workNo: 'WO1', commissionAmount: 100, customerCommissionAmount: '25.50' },
+    { id: 'two', workNo: 'WO2', commissionAmount: 200, customerCommissionAmount: '10.25' },
+  ])
+  const body = html.match(/<table class="commission-cover-table">[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/)[1]
+  assert.match(body, /25\.50/)
+  assert.match(body, /10\.25/)
+  const total = body.match(/commission-cover-total[\s\S]*/)[0]
+  assert.match(total, /300\.00/)
+  assert.match(total, /35\.75/)
 })
 
 test('cover does not sign for a sale when an admin submits on their behalf', () => {

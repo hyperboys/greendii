@@ -114,6 +114,26 @@ remain unchanged. Restart the API and reload the UI after applying the patch.
 Direct SQL execution does not register a Prisma migration; reconcile migration
 history separately before switching to `prisma migrate deploy`.
 
+### Commission Work editing and invoice attachments
+
+Expand a Work row in a Commission request to enter Customer Commission and
+upload or remove that Work's invoice files (PDF/JPG/PNG). These actions stay
+inline without modal dialogs and are editable by the owner in DRAFT/RETURNED.
+Invoice removal uses an inline confirmation. Save pending Work changes before
+printing, submitting, refreshing WO amounts, or managing other attachments.
+
+Customer Commission appears per Work and as a separate cover-column total.
+It does not change Sale commission, reserved amounts, the request total, or
+payment amounts. Invoice files belong to the Work line in this request, not
+to accounting invoices or other Commission requests. Refreshing WO amounts
+preserves these manual amounts and attachments for retained Work lines.
+
+Before deploying, back up the database and apply
+[the Work invoice migration](api/prisma/migrations/20261203010000_commission_work_invoice/migration.sql)
+through the normal database deployment process. Stop the API, run
+`npm run db:generate` from `api`, and restart it. No schema changes are applied
+automatically by the application.
+
 ### Accounting customer and supplier pages
 
 In Accounting, open Master Data and select Customers or Suppliers. Add, View,

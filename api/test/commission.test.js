@@ -145,6 +145,86 @@ test('Existing pending approvals do not query Commission', async t => {
   assert.equal((await response.json()).workOrders[0].id, 'existing');
 });
 
+test('Commission ID card uploads require a commission request and JPG, PNG or PDF files', async t => {
+  const express = require('express');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const created = [];
+  const commission = { id: 'request-1', status: 'DRAFT', saleUserId: 'sale-1', rowVersion: 1 };
+  const removed = new Set();
+  const prisma = {
+    $transaction: async callback => callback(prisma),
+    $queryRaw: async () => [],
+    commissionRequest: {
+      findUnique: async () => commission,
+      update: async () => { commission.rowVersion++; return commission; },
+    },
+    commissionRequestDetail: { findUnique: async ({ where }) => ({ id: where.id, commissionRequestId: where.id === 'foreign' ? 'other-request' : commission.id }) },
+    attachment: {
+      create: async ({ data }) => { const row = { ...data, id: `att-${created.length}` }; created.push(row); return row; },
+      findUniqueOrThrow: async ({ where }) => created.find(row => row.id === where.id),
+      delete: async ({ where }) => { removed.add(where.id); },
+      count: async ({ where }) => created.filter(row => row.filename === where.filename && !removed.has(row.id)).length,
+    },
+  };
+  const mock = (modulePath, exports) => {
+    const resolved = require.resolve(modulePath);
+    const previous = require.cache[resolved];
+    require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
+    t.after(() => { if (previous) require.cache[resolved] = previous; else delete require.cache[resolved]; });
+  };
+  mock('../src/lib/prisma', prisma);
+  mock('../src/lib/r2', { isR2Enabled: false });
+  mock('../src/lib/auditTrail', { recordAuditLog: async () => {} });
+  mock('../src/middleware/auth', { authenticate: (req, _res, next) => { req.user = { id: 'sale-1', role: 'sales' }; next(); } });
+  const routerPath = require.resolve('../src/routes/upload');
+  delete require.cache[routerPath];
+  t.after(() => { delete require.cache[routerPath]; });
+  const app = express();
+  app.use('/upload', require(routerPath));
+  app.use((err, _req, res, _next) => res.status(err.status || 500).json({ message: err.message }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => {
+    server.closeAllConnections(); server.close();
+    for (const row of created) fs.rmSync(path.join(__dirname, '../uploads', row.filename), { force: true });
+  });
+  const send = (fields, name, type) => {
+    const form = new FormData();
+    form.append('files', new Blob(['data'], { type }), name);
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    return fetch(`http://127.0.0.1:${server.address().port}/upload`, { method: 'POST', body: form });
+  };
+  const category = 'commission-customer-id-card';
+  assert.equal((await send({ category }, 'card.png', 'image/png')).status, 400);
+  assert.equal((await send({ category, commissionRequestId: 'request-1' }, 'card.gif', 'image/gif')).status, 400);
+  assert.equal(created.length, 0);
+  const ok = await send({ category, commissionRequestId: 'request-1' }, 'card.png', 'image/png');
+  assert.equal(ok.status, 201);
+  assert.deepEqual([created[0].category, created[0].commissionRequestId], [category, 'request-1']);
+  const invoice = { category: 'commission-invoice', commissionRequestId: 'request-1', commissionRequestDetailId: 'detail-1' };
+  assert.equal((await send({ ...invoice, commissionRequestDetailId: 'foreign' }, 'iv.pdf', 'application/pdf')).status, 404);
+  assert.equal((await send(invoice, 'iv.gif', 'image/gif')).status, 400);
+  assert.equal((await send({ ...invoice, workOrderId: 'wo' }, 'iv.pdf', 'application/pdf')).status, 400);
+  commission.saleUserId = 'other';
+  assert.equal((await send(invoice, 'iv.pdf', 'application/pdf')).status, 403);
+  commission.saleUserId = 'sale-1';
+  commission.status = 'IN_REVIEW';
+  assert.equal((await send(invoice, 'iv.pdf', 'application/pdf')).status, 400);
+  commission.status = 'RETURNED';
+  const uploaded = await send(invoice, 'iv.pdf', 'application/pdf');
+  assert.equal(uploaded.status, 201);
+  const [file] = await uploaded.json();
+  assert.equal(file.commissionRequestDetailId, 'detail-1');
+  assert.equal(file.commissionRequestId, commission.id);
+  const remove = () => fetch(`http://127.0.0.1:${server.address().port}/upload/${file.id}`, { method: 'DELETE' });
+  commission.status = 'IN_REVIEW';
+  assert.equal((await remove()).status, 400);
+  commission.status = 'DRAFT';
+  assert.equal((await remove()).status, 200);
+  assert.equal(removed.has(file.id), true);
+});
+
 test('Commission requests use WO owner and attachment amounts, and reject changed snapshots', async t => {
   const express = require('express');
   const work = {
@@ -413,12 +493,37 @@ test('Concurrent commission transitions serialize and released work can be claim
     assert.deepEqual((await (await call('/approval-config', 'sale', 'sales', {}, 'GET')).json()).stages,
       [['sale_mgr', 'admin_mgr'], ['director']]);
     const first = await create();
+    await t.test('Customer Commission is manual, versioned and does not change Sale amounts', async () => {
+      const request = state.requests.find(item => item.id === first);
+      const detail = state.details.find(item => item.commissionRequestId === first);
+      const before = { total: String(request.totalCommissionAmount), sale: String(detail.commissionAmount), reserved: String(state.work.commissionReservedAmount) };
+      const url = `/${first}/details/${detail.id}`;
+      const payload = amount => ({ customerCommissionAmount: amount, rowVersion: request.rowVersion });
+      for (const amount of [-1, '', 'abc', '1.001', null, true]) {
+        assert.equal((await call(url, 'sale', 'sales', payload(amount), 'PUT')).status, 400);
+      }
+      assert.equal((await call(url, 'other', 'sales', payload('10'), 'PUT')).status, 403);
+      assert.equal((await call(url, 'sale', 'sales', { ...payload('10'), rowVersion: 0 }, 'PUT')).status, 409);
+      assert.equal((await call(`/${first}/details/foreign-line`, 'sale', 'sales', payload('10'), 'PUT')).status, 404);
+      const version = request.rowVersion;
+      assert.equal((await call(url, 'sale', 'sales', payload('125.50'), 'PUT')).status, 200);
+      assert.equal(String(detail.customerCommissionAmount), '125.5');
+      assert.equal(request.rowVersion, version + 1);
+      assert.deepEqual({ total: String(request.totalCommissionAmount), sale: String(detail.commissionAmount), reserved: String(state.work.commissionReservedAmount) }, before);
+      assert.equal((await call(`/${first}`, 'sale', 'sales', { workIds: ['wo'], rowVersion: request.rowVersion }, 'PUT')).status, 200);
+      assert.equal(String(detail.customerCommissionAmount), '125.5');
+      request.status = 'IN_REVIEW';
+      assert.equal((await call(url, 'sale', 'sales', payload('10'), 'PUT')).status, 400);
+      request.status = 'RETURNED';
+      assert.equal((await call(url, 'sale', 'sales', payload('0'), 'PUT')).status, 200);
+      request.status = 'DRAFT';
+    });
     await t.test('cover fields persist independently, validate text, and enforce edit permissions and versions', async () => {
       const cover = {
         saleIdCardText: 'SALE-ID / sample <sale>',
         customerIdCardText: 'CUSTOMER-ID & sample',
         coverRemark: 'First line\nSecond line',
-        rowVersion: 1,
+        rowVersion: state.requests.find(item => item.id === first).rowVersion,
       };
       for (const field of ['saleIdCardText', 'customerIdCardText', 'coverRemark']) {
         for (const value of [123, {}, null]) {
@@ -437,7 +542,7 @@ test('Concurrent commission transitions serialize and released work can be claim
       assert.equal(saved.saleIdCardText, cover.saleIdCardText);
       assert.equal(saved.customerIdCardText, cover.customerIdCardText);
       assert.equal(saved.coverRemark, cover.coverRemark);
-      assert.equal(saved.rowVersion, 2);
+      assert.equal(saved.rowVersion, cover.rowVersion + 1);
       assert.equal(saved.totalCommissionAmount, '65175');
       assert.equal(JSON.stringify(state.details), detailsBefore);
       assert.equal(JSON.stringify(state.work), workBefore);

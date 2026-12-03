@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
-import type { ApprovalLog, CommissionRequest, CommissionRequestDetail } from '@/types'
+import type { ApprovalLog, Attachment, CommissionRequest, CommissionRequestDetail } from '@/types'
 import { formatBangkokDate, formatBangkokDateTime } from '@/lib/timezone'
+import { resolveFileUrl } from '@/lib/api'
 
 interface PrintLine {
   description: string
@@ -77,6 +78,7 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
 
   const details = doc.details ?? []
   const totalCommission = details.reduce((sum, detail) => sum + Number(detail.commissionAmount || 0), 0)
+  const totalCustomerCommission = details.reduce((sum, detail) => sum + Number(detail.customerCommissionAmount || 0), 0)
   const blankCoverRows = Math.max(0, 10 - details.length)
   const logs = [...(doc.approvalLogs ?? [])].sort((a, b) => new Date(a.actedAt).getTime() - new Date(b.actedAt).getTime())
   const submitIndex = logs.map(log => log.action).lastIndexOf('submit')
@@ -137,7 +139,7 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
                 <td className="commission-number">{formatMoney(detail.minAmountSnapshot)}</td>
                 <td className="commission-number">{formatMoney(detail.poAmountSnapshot)}</td>
                 <td className="commission-number">{formatMoney(detail.commissionAmount)}</td>
-                <td className="commission-number">-</td>
+                <td className="commission-number">{formatMoney(detail.customerCommissionAmount ?? 0)}</td>
                 <td />
               </tr>
             ))}
@@ -149,7 +151,7 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
             <tr className="commission-cover-total">
               <td colSpan={7} className="commission-number">Total</td>
               <td className="commission-number">{formatMoney(totalCommission)}</td>
-              <td className="commission-number">-</td>
+              <td className="commission-number">{formatMoney(totalCustomerCommission)}</td>
               <td />
             </tr>
           </tbody>
@@ -158,8 +160,18 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
         <div className="commission-cover-bottom">
           <div className="commission-payment-summary">
             <strong>สรุปรายการจ่ายเงิน</strong>
-            <div>1. ค่า Commission Sale ({doc.saleUser?.fullName || '-'})<br />ใช้บัตรประชาชน {doc.saleIdCardText || ''}</div>
-            <div>1. ค่า Commission Customer<br />ใช้บัตรประชาชน {doc.customerIdCardText || ''}</div>
+            <CommissionIdentityItem
+              label={`1. ค่า Commission Sale (${doc.saleUser?.fullName || '-'})`}
+              idCardText={doc.saleIdCardText}
+              attachments={doc.attachments || []}
+              category="commission-sale-id-card"
+            />
+            <CommissionIdentityItem
+              label="1. ค่า Commission Customer"
+              idCardText={doc.customerIdCardText}
+              attachments={doc.attachments || []}
+              category="commission-customer-id-card"
+            />
             <div className="commission-note">หมายเหตุ : {doc.coverRemark || ''}</div>
           </div>
           <div className="commission-signatures">
@@ -172,6 +184,37 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
       {details.map(detail => (
         <CommissionFormPage key={detail.id} doc={doc} detail={detail} />
       ))}
+    </div>
+  )
+}
+
+function CommissionIdentityItem({
+  label,
+  idCardText,
+  attachments,
+  category,
+}: {
+  label: string
+  idCardText?: string | null
+  attachments: Attachment[]
+  category: string
+}) {
+  const files = attachments.filter(attachment => attachment.category === category)
+  return (
+    <div className="commission-identity-item">
+      <div>{label}<br />ใช้บัตรประชาชน {idCardText || ''}</div>
+      {files.length > 0 && (
+        <div className="commission-identity-files">
+          {files.map(file => {
+            const fileUrl = resolveFileUrl(file.fileUrl)
+            return file.mimeType.startsWith('image/') ? (
+              <img key={file.id} className="commission-identity-image" src={fileUrl} alt={file.originalName} />
+            ) : (
+              <a key={file.id} className="commission-identity-file" href={fileUrl}>{file.originalName}</a>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

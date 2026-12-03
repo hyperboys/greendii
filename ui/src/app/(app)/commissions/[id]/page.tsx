@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { CommissionsAPI, UploadAPI, downloadBlob, resolveFileUrl } from '@/lib/api'
-import type { CommissionRequest } from '@/types'
+import type { Attachment, CommissionRequest } from '@/types'
 import { useAuthStore } from '@/store/auth'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Eye, Loader2, Printer, Paperclip, Send, RefreshCw, XCircle, Check, RotateCcw, Wallet, X } from 'lucide-react'
+import { ArrowLeft, Eye, Loader2, Printer, Paperclip, Send, RefreshCw, XCircle, Check, RotateCcw, Wallet, X, Trash2 } from 'lucide-react'
 import { canApproveCommission } from '@/lib/commissionApproval'
 import CommissionPrint from '@/components/CommissionPrint'
+import CommissionWorkRow from '@/components/CommissionWorkRow'
 import { useConfirmDialog } from '@/components/ConfirmDialog'
 import { commissionActionConfirm, type CommissionAction } from '@/lib/commissionConfirm'
 
@@ -27,6 +28,7 @@ export default function CommissionDetailPage() {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [pdfLoading, setPdfLoading] = useState(false)
   const [coverFields, setCoverFields] = useState({ saleIdCardText: '', customerIdCardText: '', coverRemark: '' })
+  const [workState, setWorkState] = useState<{ editId: string | null; busy: boolean }>({ editId: null, busy: false })
 
   useEffect(() => {
     if (!previewOpen) return
@@ -40,9 +42,9 @@ export default function CommissionDetailPage() {
     }
   }, [previewOpen])
 
-  const load = () => {
-    setLoading(true)
-    CommissionsAPI.get(id)
+  const load = (showLoading = true) => {
+    if (showLoading) setLoading(true)
+    return CommissionsAPI.get(id)
       .then(request => {
         setDoc(request)
         setPaymentAmount(String(request.totalCommissionAmount || ''))
@@ -52,7 +54,7 @@ export default function CommissionDetailPage() {
           coverRemark: request.coverRemark || '',
         })
       })
-      .catch(error => toast.error(String(error)))
+      .catch(error => { toast.error(String(error)) })
       .finally(() => setLoading(false))
   }
 
@@ -144,19 +146,39 @@ export default function CommissionDetailPage() {
     }
   }
 
-  const upload = async (fileList: FileList | null) => {
+  const upload = async (fileList: FileList | null, category: string, label: string) => {
     if (!fileList?.length || !doc || acting) return
     const files = Array.from(fileList)
     if (!await confirm({
-      title: 'แนบไฟล์',
-      message: <>แนบไฟล์ในใบเบิก {doc.requestNo}<ul className="mt-2 list-disc pl-5">{files.map(file => <li key={file.name} className="break-all">{file.name}</li>)}</ul></>,
+      title: `แนบ${label}`,
+      message: <>แนบ{label}ในใบเบิก {doc.requestNo}<ul className="mt-2 list-disc pl-5">{files.map(file => <li key={file.name} className="break-all">{file.name}</li>)}</ul></>,
       confirmText: `แนบ ${files.length} ไฟล์`,
       tone: 'info',
     })) return
     setActing(true)
     try {
-      await UploadAPI.upload(files, { commissionRequestId: doc.id, category: 'commission' })
+      await UploadAPI.upload(files, { commissionRequestId: doc.id, category })
       toast.success('แนบไฟล์สำเร็จ')
+      load()
+    } catch (error) {
+      toast.error(String(error))
+    } finally {
+      setActing(false)
+    }
+  }
+
+  const removeAttachment = async (attachment: Attachment) => {
+    if (!doc || acting) return
+    if (!await confirm({
+      title: 'ลบไฟล์แนบ',
+      message: `ลบไฟล์ ${attachment.originalName} ออกจากใบเบิก ${doc.requestNo}`,
+      confirmText: 'ลบ',
+      tone: 'danger',
+    })) return
+    setActing(true)
+    try {
+      await UploadAPI.delete(attachment.id)
+      toast.success('ลบไฟล์แนบสำเร็จ')
       load()
     } catch (error) {
       toast.error(String(error))
@@ -172,7 +194,7 @@ export default function CommissionDetailPage() {
   if (!doc) return <div className="text-center py-16 text-gray-400">ไม่พบเอกสาร</div>
 
   const canEdit = ['DRAFT', 'RETURNED'].includes(doc.status) && doc.saleUserId === user?.id
-  const coverDirty = coverFields.saleIdCardText !== (doc.saleIdCardText || '')
+  const coverDirty = Boolean(workState.editId || workState.busy) || coverFields.saleIdCardText !== (doc.saleIdCardText || '')
     || coverFields.customerIdCardText !== (doc.customerIdCardText || '')
     || coverFields.coverRemark !== (doc.coverRemark || '')
   const canApproveStep = canApproveCommission(doc, user)
@@ -202,7 +224,7 @@ export default function CommissionDetailPage() {
       <div className="flex items-center gap-3">
         <button onClick={async () => {
           if (await confirm({ title: 'กลับไปหน้ารายการ', message: 'กลับไปหน้ารายการ Commission', confirmText: 'กลับ', tone: 'info' })) router.push('/commissions')
-        }} disabled={acting} aria-label="กลับไปหน้ารายการ Commission" className="btn-ghost p-1.5"><ArrowLeft size={18} /></button>
+        }} disabled={acting || workState.busy || Boolean(workState.editId)} aria-label="กลับไปหน้ารายการ Commission" className="btn-ghost p-1.5"><ArrowLeft size={18} /></button>
         <div className="flex-1">
           <h2 className="page-title">{doc.requestNo}</h2>
           <p className="page-sub">สถานะ {doc.status} · Approval Step {doc.currentApprovalStep}</p>
@@ -226,60 +248,72 @@ export default function CommissionDetailPage() {
       <form className="card p-5 space-y-3" onSubmit={event => { event.preventDefault(); void saveCover() }}>
         <h3 className="font-semibold">ข้อมูลใบปะหน้า Commission</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="block text-sm">
-            Commission Sale - ใช้บัตรประชาชน
-            <input name="saleIdCardText" type="text" className="form-input w-full mt-1" value={coverFields.saleIdCardText} readOnly={!canEdit} disabled={acting}
-              onChange={event => setCoverFields(current => ({ ...current, saleIdCardText: event.target.value }))} />
-          </label>
-          <label className="block text-sm">
-            Commission Customer - ใช้บัตรประชาชน
-            <input name="customerIdCardText" type="text" className="form-input w-full mt-1" value={coverFields.customerIdCardText} readOnly={!canEdit} disabled={acting}
-              onChange={event => setCoverFields(current => ({ ...current, customerIdCardText: event.target.value }))} />
-          </label>
+          {([
+            ['saleIdCardText', 'Commission Sale - ใช้บัตรประชาชน', 'commission-sale-id-card', 'รูปบัตรประชาชน Sale'],
+            ['customerIdCardText', 'Commission Customer - ใช้บัตรประชาชน', 'commission-customer-id-card', 'รูปบัตรประชาชน Customer'],
+          ] as const).map(([field, label, category, fileLabel]) => {
+            const files = (doc.attachments || []).filter(att => att.category === category)
+            return (
+              <div key={field} className="space-y-2">
+                <label className="block text-sm">
+                  {label}
+                  <input name={field} type="text" className="form-input w-full mt-1" value={coverFields[field]} readOnly={!canEdit} disabled={acting || workState.busy || Boolean(workState.editId)}
+                    onChange={event => setCoverFields(current => ({ ...current, [field]: event.target.value }))} />
+                </label>
+                <div className="text-sm">
+                  <div className="text-gray-600 mb-1">{fileLabel}</div>
+                  {canEdit && <input name={category} type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple
+                    disabled={acting || coverDirty} className="mb-2 block w-full text-sm" onChange={event => {
+                      void upload(event.target.files, category, fileLabel)
+                      event.target.value = ''
+                    }} />}
+                  {files.length === 0 ? <p className="text-gray-500">ยังไม่มีไฟล์แนบ</p> : (
+                    <div className="flex flex-wrap gap-2">
+                      {files.map(att => (
+                        <div key={att.id} className="flex items-center gap-1 rounded border p-1">
+                          <a href={resolveFileUrl(att.fileUrl || '')} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-blue-700 underline">
+                            {att.mimeType?.startsWith('image/')
+                              ? <img src={resolveFileUrl(att.fileUrl || '')} alt={att.originalName} className="h-16 w-24 object-cover rounded" />
+                              : <Paperclip size={14} />}
+                            <span className="max-w-[10rem] truncate">{att.originalName}</span>
+                          </a>
+                          {canEdit && <button type="button" className="btn-ghost p-1 text-red-600" aria-label={`ลบ ${att.originalName}`}
+                            onClick={() => removeAttachment(att)} disabled={acting || coverDirty}><Trash2 size={14} /></button>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
+          })}
         </div>
         <label className="block text-sm">
           หมายเหตุ
-          <textarea name="coverRemark" className="form-input w-full mt-1" rows={3} value={coverFields.coverRemark} readOnly={!canEdit} disabled={acting}
+          <textarea name="coverRemark" className="form-input w-full mt-1" rows={3} value={coverFields.coverRemark} readOnly={!canEdit} disabled={acting || workState.busy || Boolean(workState.editId)}
             onChange={event => setCoverFields(current => ({ ...current, coverRemark: event.target.value }))} />
         </label>
-        {canEdit && <button type="submit" className="btn-primary" disabled={acting || !coverDirty}>บันทึกข้อมูลใบปะหน้า</button>}
-        {coverDirty && <p className="text-sm text-amber-700">มีข้อมูลที่ยังไม่บันทึก กรุณาบันทึกก่อนพรีวิว พิมพ์ หรือส่งอนุมัติ</p>}
+        {canEdit && <button type="submit" className="btn-primary" disabled={acting || workState.busy || Boolean(workState.editId) || !coverDirty}>บันทึกข้อมูลใบปะหน้า</button>}
+        {coverDirty && <p className="text-sm text-amber-700">มีข้อมูล Work หรือใบปะหน้าที่ยังไม่บันทึก กรุณาบันทึกก่อนพรีวิว พิมพ์ หรือส่งอนุมัติ</p>}
       </form>
 
       <div className="card p-5 overflow-x-auto">
         <h3 className="font-semibold mb-3">รายละเอียด Work</h3>
         <table className="data-table">
-          <thead><tr><th>Work</th><th>ลูกค้า</th><th>โครงการ</th><th className="text-right">PO</th><th className="text-right">MIN</th><th className="text-right">Base</th><th className="text-right">Rate</th><th className="text-right">Commission</th></tr></thead>
+          <thead><tr><th>Work</th><th>ลูกค้า</th><th>โครงการ</th><th className="text-right">PO</th><th className="text-right">MIN</th><th className="text-right">Base</th><th className="text-right">Rate</th><th className="text-right">Commission</th><th className="text-right">Customer Commission</th></tr></thead>
           <tbody>
             {(doc.details || []).map(detail => (
-              <tr key={detail.id}>
-                <td className="font-mono">{detail.workNo}</td>
-                <td>{detail.customerNameSnapshot}</td>
-                <td>{detail.projectNameSnapshot}</td>
-                <td className="text-right">{formatMoney(detail.poAmountSnapshot)}</td>
-                <td className="text-right">{formatMoney(detail.minAmountSnapshot)}</td>
-                <td className="text-right">{formatMoney(detail.commissionBaseSnapshot)}</td>
-                <td className="text-right">{Number(detail.commissionRateSnapshot) * 100}%</td>
-                <td className="text-right font-semibold">{formatMoney(detail.commissionAmount)}</td>
-              </tr>
+              <CommissionWorkRow key={detail.id} detail={detail} requestId={doc.id} rowVersion={doc.rowVersion}
+                attachments={doc.attachments || []} canEdit={canEdit}
+                disabled={acting || workState.busy || Boolean(workState.editId && workState.editId !== detail.id)
+                  || coverFields.saleIdCardText !== (doc.saleIdCardText || '')
+                  || coverFields.customerIdCardText !== (doc.customerIdCardText || '')
+                  || coverFields.coverRemark !== (doc.coverRemark || '')}
+                onEditing={dirty => setWorkState(current => ({ ...current, editId: dirty ? detail.id : null }))}
+                onBusy={busy => setWorkState(current => ({ ...current, busy }))} onSaved={() => load(false)} />
             ))}
           </tbody>
         </table>
-      </div>
-
-      <div className="card p-5">
-        <h3 className="font-semibold mb-3 flex items-center gap-2"><Paperclip size={16} />ไฟล์แนบ</h3>
-        {canEdit && <input type="file" multiple disabled={acting || coverDirty} onChange={event => {
-          void upload(event.target.files)
-          event.target.value = ''
-        }} className="mb-3" />}
-        {(doc.attachments || []).length === 0 ? <p className="text-sm text-gray-500">ไม่มีไฟล์แนบ</p> : (
-          <div className="space-y-2">
-            {doc.attachments?.map(att => (
-              <a key={att.id} className="block text-sm text-blue-700 underline" href={resolveFileUrl(att.fileUrl || '')} target="_blank" rel="noreferrer">{att.originalName}</a>
-            ))}
-          </div>
-        )}
       </div>
 
       {doc.status === 'IN_REVIEW' && (
@@ -302,7 +336,7 @@ export default function CommissionDetailPage() {
         <div className="card p-5 flex flex-wrap gap-3">
           <button className="btn-primary" onClick={() => action('submit')} disabled={acting || coverDirty}><Send size={16} />Submit</button>
           <button className="btn-outline" onClick={refreshAmounts} disabled={acting || coverDirty}><RefreshCw size={16} />อัปเดตยอดจาก WO</button>
-          <button className="btn-danger" onClick={() => action('cancel')} disabled={acting}><XCircle size={16} />Cancel</button>
+          <button className="btn-danger" onClick={() => action('cancel')} disabled={acting || workState.busy || Boolean(workState.editId)}><XCircle size={16} />Cancel</button>
         </div>
       )}
 

@@ -484,6 +484,41 @@ router.get('/:id/pdf', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.put('/:id/details/:detailId', async (req, res, next) => {
+  try {
+    const raw = req.body.customerCommissionAmount;
+    if (!['string', 'number'].includes(typeof raw) || !/^\d{1,16}(\.\d{1,2})?$/.test(String(raw))) {
+      invalid('กรุณากรอก Customer Commission เป็นยอดเงินตั้งแต่ 0 และทศนิยมไม่เกิน 2 ตำแหน่ง');
+    }
+    if (!Number.isInteger(req.body.rowVersion)) invalid('กรุณาระบุเวอร์ชันเอกสาร');
+    const result = await prisma.$transaction(async tx => {
+      const request = await lockRequest(tx, req.params.id);
+      if (request.saleUserId !== req.user.id && req.user.role !== 'admin') invalid('ไม่มีสิทธิ์แก้ไขเอกสารของผู้อื่น', 403);
+      if (!['DRAFT', 'RETURNED'].includes(request.status)) invalid('แก้ไขได้เฉพาะเอกสาร DRAFT หรือ RETURNED');
+      if (request.rowVersion !== req.body.rowVersion) invalid('ข้อมูลเอกสารมีการเปลี่ยนแปลง กรุณา Refresh และตรวจสอบอีกครั้ง', 409);
+      const detail = request.details.find(item => item.id === req.params.detailId);
+      if (!detail) invalid('ไม่พบ Work ในใบเบิกนี้', 404);
+      const updated = await tx.commissionRequestDetail.update({
+        where: { id: detail.id },
+        data: { customerCommissionAmount: money(raw) },
+      });
+      await tx.commissionRequest.update({
+        where: { id: request.id },
+        data: { updatedById: req.user.id, rowVersion: { increment: 1 } },
+      });
+      await recordAuditLog({
+        entityType: 'commission_request', entityId: request.id, docNo: request.requestNo,
+        action: 'commission.update_customer_commission',
+        oldValue: { detailId: detail.id, customerCommissionAmount: detail.customerCommissionAmount },
+        newValue: { detailId: detail.id, customerCommissionAmount: updated.customerCommissionAmount },
+        performedById: req.user.id, req,
+      }, tx);
+      return updated;
+    });
+    res.json(result);
+  } catch (error) { next(error); }
+});
+
 router.put('/:id/cover', async (req, res, next) => {
   try {
     const data = {};

@@ -594,29 +594,57 @@
 
 .commission-cover-bottom {
   display: flex;
-  flex: 0 0 auto;
-  align-items: flex-end;
+  flex: 1 1 auto;
+  align-items: stretch;
   justify-content: space-between;
   gap: 8mm;
-  padding: 4mm 8mm 2mm;
+  padding: 4mm 8mm 6mm;
 }
 
 .commission-payment-summary {
   display: grid;
+  align-content: start;
   gap: 1mm;
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.commission-payment-summary > div:nth-of-type(2) { margin-top: 4mm; }
+.commission-payment-summary > div:nth-of-type(2) { margin-top: 6mm; }
 .commission-note { margin-top: 4mm; }
+
+.commission-identity-item {
+  display: grid;
+  justify-items: start;
+  gap: 1mm;
+}
+
+.commission-identity-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2mm;
+}
+
+.commission-identity-image {
+  display: block;
+  max-width: 62mm;
+  max-height: 32mm;
+  object-fit: contain;
+  object-position: left top;
+}
+
+.commission-identity-file {
+  color: inherit;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
 
 .commission-signatures {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 15mm;
   flex: 0 0 62%;
+  align-self: flex-end;
   text-align: center;
 }
 
@@ -828,9 +856,10 @@
     break-after: auto !important;
   }
 
+  /* Fill the landscape page so signatures sit at the bottom; grows past one page if the table is longer. */
   .commission-cover-page {
     height: auto !important;
-    min-height: 0 !important;
+    min-height: 198mm !important;
   }
 
   .commission-cover-bottom {
