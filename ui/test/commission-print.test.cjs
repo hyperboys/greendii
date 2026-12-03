@@ -127,3 +127,26 @@ test('cover pads to ten work rows without hiding additional works', () => {
     for (const detail of details) assert.ok(coverBody.includes(`>${detail.workNo}</td>`))
   }
 })
+
+test('print sections render only the cover or the selected Work form for PDF assembly', () => {
+  const details = [
+    { id: 'one', workNo: 'WO1', commissionAmount: 100 },
+    { id: 'two', workNo: 'WO2', commissionAmount: 200 },
+  ]
+  const markup = section => renderToStaticMarkup(React.createElement(CommissionPrint, {
+    section,
+    doc: { requestNo: 'CR1', requestDate: '2026-12-01T00:00:00Z', saleUserId: 'sale', status: 'DRAFT', approvalLogs: [], details },
+  }))
+  const count = (html, name) => (html.match(new RegExp(`class="commission-print-page ${name}`, 'g')) || []).length
+  const full = markup(undefined)
+  assert.equal(count(full, 'commission-cover-page'), 1)
+  assert.equal(count(full, 'commission-form-page'), 2)
+  const cover = markup('cover')
+  assert.equal(count(cover, 'commission-cover-page'), 1)
+  assert.equal(count(cover, 'commission-form-page'), 0)
+  const form = markup('two')
+  assert.equal(count(form, 'commission-cover-page'), 0)
+  assert.equal(count(form, 'commission-form-page'), 1)
+  assert.match(form, /WO2/)
+  assert.doesNotMatch(form, /WO1/)
+})

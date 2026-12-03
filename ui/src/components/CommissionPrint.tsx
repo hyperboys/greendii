@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { ApprovalLog, Attachment, CommissionRequest, CommissionRequestDetail } from '@/types'
 import { formatBangkokDate, formatBangkokDateTime } from '@/lib/timezone'
 import { resolveFileUrl } from '@/lib/api'
@@ -62,7 +62,7 @@ function getSignature(log?: ApprovalLog) {
   return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0] || ''
 }
 
-export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
+export default function CommissionPrint({ doc, section }: { doc: CommissionRequest; section?: string | null }) {
   useEffect(() => {
     const original = document.title
     const onBefore = () => { document.title = doc.requestNo }
@@ -91,7 +91,8 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
 
   return (
     <div className="print-sheet commission-print">
-      <section className="commission-print-page commission-cover-page">
+      {(!section || section === 'cover') && <section className="commission-print-page commission-cover-page">
+        <FitToPage>
         <h1 className="commission-cover-title">
           สรุปรายละเอียดการเบิกค่าคอมประจำเดือน {getMonthLabel(doc.requestDate)}
         </h1>
@@ -179,13 +180,41 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
             <CommissionSignature label="General Manager / ผู้อนุมัติขั้นสุดท้าย" name={approvalLog?.approver?.fullName} log={approvalLog} />
           </div>
         </div>
-      </section>
+        </FitToPage>
+      </section>}
 
-      {details.map(detail => (
+      {details.filter(detail => !section || section === detail.id).map(detail => (
         <CommissionFormPage key={detail.id} doc={doc} detail={detail} />
       ))}
     </div>
   )
+}
+
+// Shrinks the cover content when it is taller than one landscape page so it never spills onto a second sheet.
+function FitToPage({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const content = ref.current
+    const page = content?.parentElement
+    if (!content || !page) return
+    const fit = () => {
+      content.style.transform = ''
+      content.style.width = ''
+      const style = getComputedStyle(page)
+      const available = page.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+      const height = content.offsetHeight
+      if (available <= 0 || height <= available + 0.5) return
+      const scale = available / height
+      content.style.transform = `scale(${scale})`
+      content.style.width = `${100 / scale}%`
+    }
+    fit()
+    const images = Array.from(content.querySelectorAll('img'))
+    images.forEach(image => image.addEventListener('load', fit))
+    void document.fonts?.ready.then(fit)
+    return () => images.forEach(image => image.removeEventListener('load', fit))
+  })
+  return <div ref={ref} className="commission-page-fit">{children}</div>
 }
 
 function CommissionIdentityItem({

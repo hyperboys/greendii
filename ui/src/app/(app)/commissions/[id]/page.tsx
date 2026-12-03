@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { CommissionsAPI, UploadAPI, downloadBlob, resolveFileUrl } from '@/lib/api'
 import type { Attachment, CommissionRequest } from '@/types'
@@ -27,13 +27,15 @@ export default function CommissionDetailPage() {
   const [paymentMethod, setPaymentMethod] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
   const [pdfLoading, setPdfLoading] = useState(false)
+  const [previewPdf, setPreviewPdf] = useState<{ blob: Blob; url: string } | null>(null)
+  const previewRequest = useRef(0)
   const [coverFields, setCoverFields] = useState({ saleIdCardText: '', customerIdCardText: '', coverRemark: '' })
   const [workState, setWorkState] = useState<{ editId: string | null; busy: boolean }>({ editId: null, busy: false })
 
   useEffect(() => {
     if (!previewOpen) return
     const originalOverflow = document.body.style.overflow
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreviewOpen(false) }
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') closePreview() }
     document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKeyDown)
     return () => {
@@ -41,6 +43,35 @@ export default function CommissionDetailPage() {
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [previewOpen])
+
+  useEffect(() => () => { if (previewPdf) URL.revokeObjectURL(previewPdf.url) }, [previewPdf])
+
+  function closePreview() {
+    previewRequest.current += 1
+    setPreviewOpen(false)
+    setPreviewPdf(null)
+    setPdfLoading(false)
+  }
+
+  // Preview the same server-generated PDF that "พิมพ์" downloads so both always match.
+  const openPreview = async () => {
+    if (!doc || pdfLoading) return
+    const request = ++previewRequest.current
+    setPreviewOpen(true)
+    setPreviewPdf(null)
+    setPdfLoading(true)
+    try {
+      const blob = await CommissionsAPI.pdf(doc.id)
+      if (request === previewRequest.current) setPreviewPdf({ blob, url: URL.createObjectURL(blob) })
+    } catch {
+      if (request === previewRequest.current) {
+        toast.error('สร้างพรีวิวไม่สำเร็จ')
+        setPreviewOpen(false)
+      }
+    } finally {
+      if (request === previewRequest.current) setPdfLoading(false)
+    }
+  }
 
   const load = (showLoading = true) => {
     if (showLoading) setLoading(true)
@@ -202,7 +233,7 @@ export default function CommissionDetailPage() {
     if (pdfLoading) return
     if (!await confirm({
       title: 'พิมพ์เอกสาร Commission',
-      message: `สร้าง PDF ใบปะหน้าและ Commission Request Form ของใบเบิก ${doc.requestNo}`,
+      message: `สร้าง PDF ใบปะหน้าและ Commission Request Form พร้อมเอกสาร PO, QO, MIN ของแต่ละ WO ในใบเบิก ${doc.requestNo}`,
       confirmText: 'พิมพ์',
       tone: 'info',
     })) return
@@ -229,7 +260,7 @@ export default function CommissionDetailPage() {
           <h2 className="page-title">{doc.requestNo}</h2>
           <p className="page-sub">สถานะ {doc.status} · Approval Step {doc.currentApprovalStep}</p>
         </div>
-        <button className="btn-outline" onClick={() => setPreviewOpen(true)} disabled={acting || coverDirty}><Eye size={16} />พรีวิว</button>
+        <button className="btn-outline" onClick={openPreview} disabled={acting || pdfLoading || coverDirty}><Eye size={16} />พรีวิว</button>
         <button className="btn-outline" onClick={printCommission} disabled={acting || pdfLoading || coverDirty}>
           {pdfLoading ? <Loader2 size={16} className="animate-spin" /> : <Printer size={16} />}
           {pdfLoading ? 'กำลังสร้าง PDF…' : 'พิมพ์'}
@@ -379,21 +410,27 @@ export default function CommissionDetailPage() {
             <div className="text-sm font-semibold text-gray-800">พรีวิวเอกสาร Commission</div>
             <div className="truncate text-xs text-gray-500">{doc.requestNo} · {doc.saleUser?.fullName || '-'}</div>
           </div>
-          <button type="button" className="btn-outline btn-sm" onClick={printCommission} disabled={pdfLoading}>
+          <button type="button" className="btn-outline btn-sm" onClick={() => previewPdf && downloadBlob(previewPdf.blob, `${doc.requestNo}.pdf`)} disabled={!previewPdf}>
             {pdfLoading ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />}
             {pdfLoading ? 'กำลังสร้าง PDF…' : 'พิมพ์'}
           </button>
           <button
             type="button"
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800"
-            onClick={() => setPreviewOpen(false)}
+            onClick={closePreview}
             aria-label="ปิดพรีวิว"
           >
             <X size={16} />
           </button>
         </div>
-        <div className="commission-preview-frame min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain p-3 sm:p-5">
-          <CommissionPrint doc={doc} />
+        <div className="commission-preview-frame min-h-0 min-w-0 flex-1 rounded-b-lg">
+          {previewPdf ? (
+            <iframe title={`พรีวิว ${doc.requestNo}`} src={previewPdf.url} className="h-full w-full border-0 bg-white" />
+          ) : (
+            <div className="flex h-full items-center justify-center gap-2 text-sm text-gray-600">
+              <Loader2 size={18} className="animate-spin" />กำลังสร้างพรีวิว PDF…
+            </div>
+          )}
         </div>
       </div>
     )}

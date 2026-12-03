@@ -24,5 +24,5 @@ export default function PrintCommissionPage() {
   if (error) return <div style={{ padding: 20, color: 'red' }}>Error: {error}</div>
   if (!doc) return <div style={{ padding: 20 }}>Loading…</div>
 
-  return <CommissionPrint doc={doc} />
+  return <CommissionPrint doc={doc} section={typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('section')} />
 }

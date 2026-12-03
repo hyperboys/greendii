@@ -644,3 +644,83 @@ test('Concurrent commission transitions serialize and released work can be claim
     assert.equal(state.payments.length, 1);
     assert.equal(state.work.commissionPaidAmount.toString(), '131175');
 });
+
+test('Commission PDF appends each WO form with its PO, readable QO and MIN in order', async t => {
+  const express = require('express');
+  const calls = [];
+  const prisma = {
+    commissionRequest: {
+      findUnique: async () => ({
+        requestNo: 'CR-1', saleUserId: 'sale-1', approvalRoles: [],
+        details: [
+          { id: 'd1', work: { quotationId: 'q1', quotationLinks: [{ quotationId: 'q1' }, { quotationId: 'q-denied' }], attachments: [
+            { category: 'mom', originalName: 'min1.pdf' }, { category: 'po', originalName: 'po1.pdf' },
+          ] } },
+          { id: 'd2', work: { quotationId: null, quotationLinks: [], attachments: [] } },
+        ],
+      }),
+    },
+    quotation: { findUnique: async ({ where }) => ({ id: where.id, salesId: 'x' }) },
+  };
+  const mock = (path, exports) => {
+    const resolved = require.resolve(path), previous = require.cache[resolved];
+    require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
+    t.after(() => { if (previous) require.cache[resolved] = previous; else delete require.cache[resolved]; });
+  };
+  mock('../src/lib/prisma', prisma);
+  mock('../src/middleware/auth', { authenticate: (req, _res, next) => { req.user = { id: 'sale-1', role: 'sales' }; next(); } });
+  mock('../src/lib/pdf', {
+    getUiBaseUrl: () => 'http://ui',
+    renderUrlToPdf: async url => { calls.push(url.replace(/\?token=[^&]*&?/, '?').replace(/\?$/, '')); return Buffer.from(url); },
+  });
+  mock('../src/lib/pdfMerge', {
+    attachmentsToPdf: async files => { calls.push(`files:${files.map(file => file.originalName).join(',')}`); return null; },
+    mergePdfBuffers: async buffers => Buffer.from(`merged:${buffers.filter(Boolean).length}`),
+  });
+  mock('../src/routes/quotations', { assertQuotationReadableForApproval: async (_req, quotation) => {
+    if (quotation.id === 'q-denied') throw Object.assign(new Error('denied'), { status: 403 });
+  } });
+  const routerPath = require.resolve('../src/routes/commissions');
+  delete require.cache[routerPath];
+  t.after(() => { delete require.cache[routerPath]; });
+  const app = express();
+  app.use('/commissions', require(routerPath));
+  app.use((err, _req, res, _next) => res.status(err.status || 500).json({ message: err.message }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/commissions/request-1/pdf`);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'merged:4');
+  assert.deepEqual(calls, [
+    'http://ui/print/commission/request-1?section=cover',
+    'http://ui/print/commission/request-1?section=d1',
+    'files:po1.pdf',
+    'http://ui/print/quotation/q1?mode=pdf',
+    'files:min1.pdf',
+    'http://ui/print/commission/request-1?section=d2',
+    'files:',
+    'files:',
+  ]);
+});
+
+test('Commission attachment pages embed PDFs and images and skip unreadable files', async () => {
+  const { PDFDocument } = require('pdf-lib');
+  const { attachmentsToPdf } = require('../src/lib/pdfMerge');
+  const source = await PDFDocument.create();
+  source.addPage(); source.addPage();
+  const files = {
+    'two.pdf': Buffer.from(await source.save()),
+    'dot.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'),
+    'broken.pdf': Buffer.from('not a pdf'),
+  };
+  const load = async att => files[att.originalName];
+  const pdf = await attachmentsToPdf([
+    { originalName: 'two.pdf', mimeType: 'application/pdf' },
+    { originalName: 'dot.png', mimeType: 'image/png' },
+    { originalName: 'broken.pdf', mimeType: 'application/pdf' },
+    { originalName: 'notes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+  ], load);
+  assert.equal((await PDFDocument.load(pdf)).getPageCount(), 3);
+  assert.equal(await attachmentsToPdf([{ originalName: 'broken.pdf', mimeType: 'application/pdf' }], load), null);
+});

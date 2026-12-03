@@ -28,6 +28,7 @@ const commissionAttachments = {
   select: { id: true, category: true, poAmount: true, uploadedAt: true },
   orderBy: [{ uploadedAt: 'desc' }, { id: 'asc' }],
 };
+const commissionDetailOrder = [{ createdAt: 'asc' }, { id: 'asc' }];
 const nonCancelledCommissionRequestDetail = {
   commissionRequest: { is: { status: { not: 'CANCELLED' } } },
 };
@@ -443,6 +444,7 @@ router.get('/:id', async (req, res, next) => {
         saleUser: { select: { id: true, fullName: true, role: true } },
         createdBy: { select: { id: true, fullName: true, role: true } },
         details: {
+          orderBy: commissionDetailOrder,
           include: {
             work: {
               include: {
@@ -470,14 +472,61 @@ router.get('/:id/pdf', async (req, res, next) => {
   try {
     const request = await prisma.commissionRequest.findUnique({
       where: { id: req.params.id },
-      select: { requestNo: true, saleUserId: true, approvalRoles: true },
+      select: {
+        requestNo: true,
+        saleUserId: true,
+        approvalRoles: true,
+        details: {
+          orderBy: commissionDetailOrder,
+          select: {
+            id: true,
+            work: {
+              select: {
+                quotationId: true,
+                quotationLinks: { select: { quotationId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+                attachments: {
+                  where: { category: { in: ['po', 'mom'] } },
+                  select: { category: true, filename: true, fileUrl: true, mimeType: true, originalName: true },
+                  orderBy: [{ uploadedAt: 'asc' }, { id: 'asc' }],
+                },
+              },
+            },
+          },
+        },
+      },
     });
     if (!request) return res.status(404).json({ message: 'ไม่พบใบเบิกคอมมิชชัน' });
     assertCanViewRequest(req, request);
     const { renderUrlToPdf, getUiBaseUrl } = require('../lib/pdf');
-    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    const url = `${getUiBaseUrl(req)}/print/commission/${req.params.id}?token=${encodeURIComponent(token)}`;
-    const pdf = await renderUrlToPdf(url, { margin: { top: '6mm', right: '6mm', bottom: '6mm', left: '6mm' } });
+    const { attachmentsToPdf, mergePdfBuffers } = require('../lib/pdfMerge');
+    const { assertQuotationReadableForApproval } = require('./quotations');
+    const token = encodeURIComponent((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+    const uiBase = getUiBaseUrl(req);
+    const commissionUrl = `${uiBase}/print/commission/${req.params.id}?token=${token}`;
+    const commissionOptions = { margin: { top: '6mm', right: '6mm', bottom: '6mm', left: '6mm' } };
+    // Each WO form is followed by that WO's PO files, linked quotations (QO) and MIN files.
+    const buffers = [await renderUrlToPdf(`${commissionUrl}&section=cover`, commissionOptions)];
+    for (const detail of request.details || []) {
+      buffers.push(await renderUrlToPdf(`${commissionUrl}&section=${encodeURIComponent(detail.id)}`, commissionOptions));
+      const files = detail.work?.attachments || [];
+      buffers.push(await attachmentsToPdf(files.filter(att => att.category === 'po')));
+      const quotationIds = [...new Set([
+        detail.work?.quotationId,
+        ...(detail.work?.quotationLinks || []).map(link => link.quotationId),
+      ].filter(Boolean))];
+      for (const quotationId of quotationIds) {
+        try {
+          const quotation = await prisma.quotation.findUnique({ where: { id: quotationId }, select: { id: true, salesId: true } });
+          if (!quotation) continue;
+          await assertQuotationReadableForApproval(req, quotation);
+          buffers.push(await renderUrlToPdf(`${uiBase}/print/quotation/${quotationId}?token=${token}&mode=pdf`));
+        } catch {
+          // Skip a quotation the user cannot read or that fails to render so the rest of the package still prints.
+        }
+      }
+      buffers.push(await attachmentsToPdf(files.filter(att => att.category === 'mom')));
+    }
+    const pdf = await mergePdfBuffers(buffers);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${request.requestNo || 'commission'}.pdf"`);
     res.send(pdf);

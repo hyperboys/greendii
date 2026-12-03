@@ -523,6 +523,13 @@
   flex-direction: column;
 }
 
+.commission-page-fit {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  transform-origin: top left;
+}
+
 .commission-cover-title {
   margin: 0 0 2mm;
   text-align: center;
@@ -610,25 +617,30 @@
   overflow-wrap: anywhere;
 }
 
-.commission-payment-summary > div:nth-of-type(2) { margin-top: 6mm; }
-.commission-note { margin-top: 4mm; }
+.commission-payment-summary > div:nth-of-type(2) { margin-top: 3mm; }
+.commission-note { margin-top: 3mm; }
 
 .commission-identity-item {
-  display: grid;
-  justify-items: start;
-  gap: 1mm;
+  display: flex;
+  align-items: flex-start;
+  gap: 3mm;
+}
+
+.commission-identity-item > div:first-child {
+  flex: 0 0 48mm;
 }
 
 .commission-identity-files {
   display: flex;
   flex-wrap: wrap;
   gap: 2mm;
+  min-width: 0;
 }
 
 .commission-identity-image {
   display: block;
-  max-width: 62mm;
-  max-height: 32mm;
+  max-width: 50mm;
+  max-height: 30mm;
   object-fit: contain;
   object-position: left top;
 }
@@ -643,7 +655,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 15mm;
-  flex: 0 0 62%;
+  flex: 0 0 52%;
   align-self: flex-end;
   text-align: center;
 }
@@ -765,46 +777,11 @@
 
 @media screen {
   .commission-preview-frame {
-    background: radial-gradient(circle at top, #e5e7eb 0%, #dbe2ea 55%, #d5dbe5 100%);
-  }
-
-  .commission-preview-modal .print-sheet.commission-print {
-    display: block !important;
-    width: 297mm;
-    margin: 0 auto;
-  }
-
-  .commission-preview-modal .commission-print-page {
-    width: 297mm;
-    min-height: 210mm;
-    padding: 7mm;
-    background: #fff;
-    border: 1px solid #d6dde8;
-    border-radius: 2px;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
-  }
-
-  .commission-preview-modal .commission-print-page + .commission-print-page {
-    margin-top: 10mm;
+    background: #525659;
   }
 }
 
 @media print {
-  .commission-preview-modal {
-    position: static !important;
-    padding: 0 !important;
-    background: #fff !important;
-  }
-
-  .commission-preview-modal > :first-child {
-    display: none !important;
-  }
-
-  .commission-preview-frame {
-    padding: 0 !important;
-    overflow: visible !important;
-  }
-
   .commission-screen-content {
     display: none !important;
   }
@@ -856,10 +833,11 @@
     break-after: auto !important;
   }
 
-  /* Fill the landscape page so signatures sit at the bottom; grows past one page if the table is longer. */
+  /* Exactly one landscape sheet; FitToPage scales the content down when it would overflow. */
   .commission-cover-page {
-    height: auto !important;
+    height: 198mm !important;
     min-height: 198mm !important;
+    overflow: hidden !important;
   }
 
   .commission-cover-bottom {

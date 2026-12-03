@@ -128,6 +128,12 @@ payment amounts. Invoice files belong to the Work line in this request, not
 to accounting invoices or other Commission requests. Refreshing WO amounts
 preserves these manual amounts and attachments for retained Work lines.
 
+The Commission PDF prints the cover, then for each Work its Commission Request
+Form followed by the WO's PO attachments, linked quotations (QO) and MIN
+attachments. PDF files are appended page by page and JPG/PNG files get one
+page each; other file types, unreadable files and quotations the printing user
+cannot read are skipped. The on-screen preview shows only the cover and forms.
+
 Before deploying, back up the database and apply
 [the Work invoice migration](api/prisma/migrations/20261203010000_commission_work_invoice/migration.sql)
 through the normal database deployment process. Stop the API, run
