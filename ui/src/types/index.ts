@@ -51,6 +51,7 @@ export const DEFAULT_PERMISSIONS: PermissionDef[] = [
   { key: 'commission_cancel', label: 'ยกเลิก Commission', roles: ['admin','sales','sale_mgr','director'] },
   { key: 'commission_payment', label: 'บันทึกจ่าย Commission', roles: ['admin','admin_mgr','director'] },
   { key: 'commission_config', label: 'ตั้งค่า Commission', roles: ['admin','admin_mgr','director'] },
+  { key: 'workorder_payment_received', label: 'กำหนดวันที่รับเงินในใบสั่งงาน', roles: ['admin','admin_mgr','director'] },
   { key: 'commission_report', label: 'ดูรายงาน Commission', roles: ['admin','sale_mgr','admin_mgr','director'] },
   { key: 'workorder_email_view', label: 'ดูเมนูส่งอีเมล Work Order', roles: ['admin','sales','sale_mgr','admin_mgr','project_mgr','director'] },
   { key: 'wo_create',     label: 'สร้างใบสั่งงาน',    roles: ['admin','sales','sale_mgr','admin_mgr'] },

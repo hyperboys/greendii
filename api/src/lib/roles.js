@@ -32,6 +32,26 @@ function hasRole(roles, role) {
   return roles.map(normalizeRole).includes(currentRole);
 }
 
+async function hasConfiguredPermission(permissionKey, role, defaultRoles = []) {
+  let settings;
+  try {
+    settings = await prisma.settings.findUnique({
+      where: { id: 'main' },
+      select: { rolePermissionsConfig: true },
+    });
+  } catch {
+    return hasRole(defaultRoles, role);
+  }
+
+  const permissions = settings?.rolePermissionsConfig?.permissions;
+  const permission = Array.isArray(permissions)
+    ? permissions.find(item => item && item.key === permissionKey)
+    : null;
+  return permission && Array.isArray(permission.roles)
+    ? hasRole(permission.roles, role)
+    : hasRole(defaultRoles, role);
+}
+
 async function canManageApprovedWorkOrderAttachments(role, status) {
   if (status !== 'approved') return false;
 
@@ -107,6 +127,7 @@ module.exports = {
   canManageApprovedWorkOrderAttachments,
   canViewAllReports,
   canManageAllQuotations,
+  hasConfiguredPermission,
   assertDocAccessible,
   assertQuotationAccessible,
 };

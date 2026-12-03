@@ -6,6 +6,7 @@ const { generateNextRunningNumber } = require('../lib/runningNumber');
 const { recordAuditLog } = require('../lib/auditTrail');
 const { getAccountingAccess, hasAccountingPermission } = require('../lib/accountingAccess');
 const { normalizeRole } = require('../lib/roleAliases');
+const { hasConfiguredPermission } = require('../lib/roles');
 const {
   calculateCommission,
   calculateRemaining,
@@ -161,8 +162,24 @@ router.get('/eligible-works', async (req, res, next) => {
 
 router.put('/workorders/:id/config', async (req, res, next) => {
   try {
-    if (!['admin', 'admin_mgr', 'director'].includes(req.user.role)) {
+    const isCommissionAdmin = ['admin', 'admin_mgr', 'director'].includes(normalizeRole(req.user.role));
+    const includesPaymentDate = Object.prototype.hasOwnProperty.call(req.body, 'paymentReceivedDate');
+    const includesOtherConfig = [
+      'commissionEligible',
+      'commissionRate',
+      'paymentReceived',
+      'paymentReceivedAmount',
+      'paymentReference',
+    ].some(key => Object.prototype.hasOwnProperty.call(req.body, key));
+    if ((includesOtherConfig || !includesPaymentDate) && !isCommissionAdmin) {
       invalid('ไม่มีสิทธิ์กำหนดข้อมูลคอมมิชชัน', 403);
+    }
+    if (includesPaymentDate && !await hasConfiguredPermission(
+      'workorder_payment_received',
+      req.user.role,
+      ['admin', 'admin_mgr', 'director'],
+    )) {
+      invalid('ไม่มีสิทธิ์กำหนดวันที่รับเงิน', 403);
     }
     const result = await prisma.$transaction(async tx => {
       await lockWorks(tx, [req.params.id]);
@@ -195,9 +212,9 @@ router.put('/workorders/:id/config', async (req, res, next) => {
         commissionRate: rate,
         commissionEntitlement: calculation ? calculation.commissionAmount : work.commissionEntitlement,
         paymentReceived: req.body.paymentReceived == null ? work.paymentReceived : Boolean(req.body.paymentReceived),
-        paymentReceivedDate: req.body.paymentReceivedDate == null
+        paymentReceivedDate: req.body.paymentReceivedDate === undefined
           ? work.paymentReceivedDate
-          : new Date(req.body.paymentReceivedDate),
+          : req.body.paymentReceivedDate == null ? null : new Date(req.body.paymentReceivedDate),
         paymentReceivedAmount: req.body.paymentReceivedAmount == null
           ? work.paymentReceivedAmount
           : money(req.body.paymentReceivedAmount),

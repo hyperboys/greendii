@@ -240,6 +240,7 @@ test('Concurrent commission transitions serialize and released work can be claim
       payments: [],
       stages: [['sale_mgr', 'admin_mgr'], ['director']],
       roles: null,
+      permissions: null,
       audits: [],
       work: {
         id: 'wo', woNo: 'WO', salesId: 'sale', active: true, status: 'approved',
@@ -287,6 +288,7 @@ test('Concurrent commission transitions serialize and released work can be claim
       },
       workOrder: {
         findUnique: async () => ({ ...state.work }),
+        findUniqueOrThrow: async () => ({ ...state.work }),
         findMany: async () => [{ ...state.work }],
         update: async ({ data }) => ({ ...update(state.work, data) }),
       },
@@ -312,7 +314,14 @@ test('Concurrent commission transitions serialize and released work can be claim
         findUnique: async () => ({ stages: state.stages }),
         update: async ({ data }) => { state.stages = data.stages; return { stages: state.stages }; },
       },
-      settings: { findUnique: async () => state.roles ? { rolePermissionsConfig: { roles: state.roles.map(key => ({ key })) } } : null },
+      settings: {
+        findUnique: async () => state.roles || state.permissions ? {
+          rolePermissionsConfig: {
+            ...(state.roles ? { roles: state.roles.map(key => ({ key })) } : {}),
+            ...(state.permissions ? { permissions: state.permissions } : {}),
+          },
+        } : null,
+      },
       commissionRequestDetail: {
         findFirst: async ({ where }) => state.details.find(detail => detail.workId === where.workId
           && where.lineStatus.in.includes(detail.lineStatus)
@@ -353,6 +362,10 @@ test('Concurrent commission transitions serialize and released work can be claim
     mock('../src/lib/runningNumber', { generateNextRunningNumber: async () => `CR-${sequence}` });
     mock('../src/lib/auditTrail', { recordAuditLog: async entry => { state.audits.push(entry); } });
     mock('../src/lib/accountingAccess', { getAccountingAccess: async () => ({}), hasAccountingPermission: () => false });
+    const rolesPath = require.resolve('../src/lib/roles');
+    const previousRoles = require.cache[rolesPath];
+    delete require.cache[rolesPath];
+    t.after(() => { if (previousRoles) require.cache[rolesPath] = previousRoles; else delete require.cache[rolesPath]; });
     const routerPath = require.resolve('../src/routes/commissions');
     delete require.cache[routerPath];
     t.after(() => { delete require.cache[routerPath]; });
@@ -368,6 +381,16 @@ test('Concurrent commission transitions serialize and released work can be claim
       method, headers: { 'Content-Type': 'application/json', 'x-user': user, 'x-role': role },
       ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
     });
+    state.permissions = [{ key: 'workorder_payment_received', roles: ['sales'] }];
+    const paymentDateUpdate = await call('/workorders/wo/config', 'sale', 'sales', { paymentReceivedDate: '2025-02-03' }, 'PUT');
+    assert.equal(paymentDateUpdate.status, 200);
+    assert.equal(state.work.paymentReceivedDate.toISOString().slice(0, 10), '2025-02-03');
+    assert.equal((await call('/workorders/wo/config', 'factory', 'factory', { paymentReceivedDate: '2025-02-04' }, 'PUT')).status, 403);
+    assert.equal((await call('/workorders/wo/config', 'sale', 'sales', { commissionRate: '0.5' }, 'PUT')).status, 403);
+    const clearPaymentDate = await call('/workorders/wo/config', 'sale', 'sales', { paymentReceivedDate: null }, 'PUT');
+    assert.equal(clearPaymentDate.status, 200);
+    assert.equal(state.work.paymentReceivedDate, null);
+    state.work.paymentReceivedDate = new Date();
     const create = async () => {
       const response = await call('', 'sale', 'sales', { workIds: ['wo'] });
       assert.equal(response.status, 201);

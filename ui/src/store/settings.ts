@@ -74,6 +74,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   hasPerm: (permKey, userRole) => {
     const { rolePermissionsConfig } = get()
     const perm = rolePermissionsConfig.permissions.find(p => p.key === permKey)
+      ?? DEFAULT_PERMISSIONS.find(p => p.key === permKey)
     const normalizedRole = normalizeUserRole(userRole)
     return perm?.roles.map(normalizeUserRole).includes(normalizedRole) ?? false
   },

@@ -62,6 +62,7 @@ export default function WorkOrderDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { user } = useAuthStore()
   const { stepRoleConfig, getRoleLabel, hasPerm } = useSettingsStore()
+  const canEditPaymentReceivedDate = hasPerm('workorder_payment_received', user?.role || '')
   const [doc, setDoc] = useState<WorkOrder | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [loading, setLoading] = useState(true)
@@ -310,7 +311,7 @@ export default function WorkOrderDetailPage() {
   }
 
   const saveCommission = async () => {
-    if (!['admin', 'admin_mgr', 'director'].includes(user?.role || '') || acting) return
+    if (!canEditPaymentReceivedDate || acting) return
     setActing(true)
     try {
       await CommissionsAPI.configureWorkOrder(id, { paymentReceivedDate: paymentReceivedDate || null })
@@ -696,7 +697,7 @@ export default function WorkOrderDetailPage() {
         </div>
       )}
 
-      {['admin', 'admin_mgr', 'director'].includes(user?.role || '') && (
+      {canEditPaymentReceivedDate && (
         <section className="card border border-emerald-100 p-0 shadow-sm">
           <div className="flex items-start gap-3 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 to-white px-5 py-4">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
