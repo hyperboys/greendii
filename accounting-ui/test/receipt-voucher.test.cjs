@@ -59,22 +59,34 @@ test("RV creation is full page and cannot render editable form for viewers", () 
   assert.match(render(), /กำลังโหลด/); assert.doesNotMatch(render(), /aria-modal|role="dialog"/);
   write = false; assert.match(render(), /ไม่มีสิทธิ์สร้างหรือแก้ไขใบสำคัญรับ/); assert.doesNotMatch(render(), /<form/);
 });
-test("RV print matches journal grid without fabricated account codes, balances debit/credit and paginates every invoice once", () => {
-  const { ReceiptVoucherDocument, receiptPrintPages } = load(["components", "receipt-voucher-document.tsx"], {
+test("RV print follows the sample single-page journal layout, uses mapped GL codes only and balances debit/credit", () => {
+  const { ReceiptVoucherDocument } = load(["components", "receipt-voucher-document.tsx"], {
     "@/lib/accounting-date": dates, "@/lib/receipt-voucher": model,
   });
-  const doc = { ...model.newReceipt(), rvNo: "RV-TEST", status: "approved", lifecycleVersion: 1,
-    bankName: "Bank", customerName: "Snapshot customer", totalReceived: 960, whtAmount: 30, bankFee: 10,
+  const doc = { ...model.newReceipt(), rvNo: "RV6912-00007", receiptDate: "2026-11-30", status: "approved", lifecycleVersion: 1,
+    bankName: "Bank", refNo: "TR-1", customerName: "Snapshot customer", totalReceived: 960, whtAmount: 30, bankFee: 10,
     allocations: Array.from({ length: 14 }, (_, i) => ({ invoiceId: `i${i}`, invoiceNo: `UNIQUE-${i}-END`,
       invoiceDate: "2026-10-25", receivedAmount: 960, whtAmount: 30, bankFee: 10 })) };
-  assert.equal(receiptPrintPages(doc.allocations).length, 3);
-  const html = renderToStaticMarkup(React.createElement(ReceiptVoucherDocument, { document: doc, company: { companyName: "Company" } }));
-  for (const text of ["Receipt Voucher", "เลขที่บัญชี", "แผนก", "เดบิต", "เครดิต", "โครงการ", "ผู้ลงบัญชี", "ค่าธรรมเนียมธนาคาร", "ภาษีเงินได้ถูกหัก ณ ที่จ่าย"]) assert.match(html, new RegExp(text));
-  assert.equal((html.match(/class="rv-paper"/g) || []).length, 3);
-  for (let i = 0; i < 14; i++) assert.equal((html.match(new RegExp(`UNIQUE-${i}-END`, "g")) || []).length, 1);
-  assert.equal((html.match(/14,000\.00/g) || []).length, 3, "credit line plus final debit/credit totals, not repeated on previous pages");
-  assert.match(html, /25\/10\/2569/); assert.match(html, /Snapshot customer/);
-  assert.doesNotMatch(html, /11130-02|11600-05|11300-01|<img/);
+  const render = value => renderToStaticMarkup(React.createElement(ReceiptVoucherDocument, { document: value, company: { companyName: "Company" } }));
+  const html = render(doc);
+  for (const text of ["Company　สำนักงานใหญ่", "Receipt Voucher", "Document No.", "Ref Date", "RV6912-00007", "30/11/2569", "TR-1",
+    "รับชำระหนี้จากSnapshot customer", "เลขที่บัญชี", "แผนก", "เดบิต", "เครดิต", "โครงการ", "สมุดเงินฝาก", "ผู้ลงบัญชี",
+    "ค่าธรรมเนียมธนาคาร", "ภาษีเงินได้ถูกหัก ณ ที่จ่าย"]) assert.match(html, new RegExp(text));
+  assert.equal((html.match(/class="rv-paper"/g) || []).length, 1);
+  assert.equal((html.match(/<span>\[　\]<\/span>/g) || []).length, 3, "sample leaves all three voucher-type boxes blank");
+  assert.doesNotMatch(html, /\[X\]/);
+  const at = text => html.indexOf(text);
+  assert.ok(at("Journal") < at("Document No.") && at("Document No.") < at("Ref No.") && at("Ref No.") < at("(Date)") && at("(Date)") < at("Ref Date"),
+    "Document No. sits beside Journal above Date; Ref No. takes the old Document No. slot");
+  assert.doesNotMatch(html, /UNIQUE-|หน้า 1/, "sample has no invoice detail table or page counter");
+  assert.equal((html.match(/14,000\.00/g) || []).length, 3, "AR credit line plus debit/credit totals");
+  assert.match(html, /<span>4<\/span>/);
+  assert.doesNotMatch(html, /11130-01|11600-05|11300-01/, "no account code without a GL mapping");
+  const mapped = render({ ...doc, glAccounts: { BANK: { code: "11130-01", name: "เงินฝากออมทรัพย์ธนาคาร กรุงไทย คลอง4" },
+    WHT_RECEIVABLE: { code: "11600-05", name: "ภาษีเงินได้ถูกหัก ณ ที่จ่าย" }, BANK_FEE: { code: "53600-04", name: "ค่าธรรมเนียมธนาคาร" },
+    AR: { code: "11300-01", name: "ลูกหนี้การค้า-ในประเทศ" }, CASH: { code: "11100-01", name: "เงินสด" } } });
+  for (const text of ["11130-01", "เงินฝากออมทรัพย์ธนาคาร กรุงไทย คลอง4", "11600-05", "53600-04", "11300-01", "ลูกหนี้การค้า-ในประเทศ"]) assert.match(mapped, new RegExp(text));
+  assert.doesNotMatch(mapped, /11100-01/, "transfer uses the BANK mapping, not CASH");
 });
 test("RV cheque hydration and print retain bank, leading-zero cheque number and cheque date", () => {
   const doc = { ...model.newReceipt(), paymentMethod: "cheque", bankName: "ธนาคารกรุงเทพ",

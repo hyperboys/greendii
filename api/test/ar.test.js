@@ -706,6 +706,10 @@ test('RV HTTP lifecycle: exact settlement, BI closure/release/reversal, evidence
       create: async ({ data }) => { if (failAudit) throw new Error('Audit unavailable'); state.logs.push(data); return data; },
       findMany: async ({ where }) => clone(state.logs.filter(row => row.entityId === where.entityId).map((row, i) => ({ id: `log-${i}`, ...row }))),
     },
+    accountingGlConfiguration: { findUnique: async () => ({ mappings: [
+      { role: 'BANK', accountId: 'a1', code: '11130-01', name: 'Savings bank' }, { role: 'AR', accountId: 'a2', code: '11300-01', name: 'AR domestic' },
+      { role: 'SALES', accountId: 'a3', code: '41000-01', name: 'Sales' },
+    ] }) },
     $transaction: (callback, options) => {
       transactionOptions.push(options);
       const result = queue.then(async () => { const before = clone(state); try { return await callback(prisma); } catch (error) { state = before; throw error; } });
@@ -798,7 +802,9 @@ test('RV HTTP lifecycle: exact settlement, BI closure/release/reversal, evidence
   let doc = result.data;
   assert.equal(doc.status, 'draft'); assert.equal(doc.totalReceived, 960); assert.equal(doc.whtAmount, 30); assert.equal(doc.bankFee, 10);
   assert.equal(doc.allocations[0].billingNoteId, 'bi'); assert.equal(state.invoices[0].outstandingAmount, 1000);
-  assert.equal((await request(`/ar/receipt-vouchers/${doc.id}`, 'GET', undefined, 'viewer')).status, 200);
+  const detail = await request(`/ar/receipt-vouchers/${doc.id}`, 'GET', undefined, 'viewer');
+  assert.equal(detail.status, 200);
+  assert.deepEqual(detail.data.glAccounts, { BANK: { code: '11130-01', name: 'Savings bank' }, AR: { code: '11300-01', name: 'AR domestic' } });
   assert.equal((await request(`/ar/receipt-vouchers/${doc.id}`, 'PUT', { ...payload, updatedAt: doc.updatedAt }, 'viewer')).status, 403);
   assert.equal((await request(`/ar/receipt-vouchers/${doc.id}`, 'PUT', { ...payload, updatedAt: 'stale' })).status, 409);
   result = await request(`/ar/receipt-vouchers/${doc.id}`, 'PUT', { ...payload, updatedAt: doc.updatedAt, remark: 'Updated draft' });

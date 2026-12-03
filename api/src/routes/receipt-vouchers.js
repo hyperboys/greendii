@@ -96,7 +96,11 @@ router.get('/:id', async (req, res, next) => {
     if (!doc) invalid('ไม่พบใบสำคัญรับ', 404);
     const history = await prisma.auditLog.findMany({ where: { entityType: 'receipt_voucher', entityId: doc.id },
       select: { id: true, action: true, reason: true, performedBy: { select: { fullName: true } }, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 50 });
-    res.json({ ...doc, history });
+    const gl = await prisma.accountingGlConfiguration.findUnique({ where: { id: 'main' }, select: { mappings: true } });
+    const glAccounts = Object.fromEntries((Array.isArray(gl?.mappings) ? gl.mappings : [])
+      .filter(row => ['AR', 'CASH', 'BANK', 'WHT_RECEIVABLE', 'BANK_FEE'].includes(row?.role) && row.code)
+      .map(row => [row.role, { code: row.code, name: row.name || '' }]));
+    res.json({ ...doc, history, glAccounts });
   } catch (error) { next(error); }
 });
 router.post('/', canWrite, async (req, res, next) => {

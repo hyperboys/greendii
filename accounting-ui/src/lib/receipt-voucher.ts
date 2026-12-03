@@ -28,6 +28,7 @@ export type ReceiptVoucher = Omit<ReceiptInput, "chequeNo" | "chequeDate"> & {
   customerName: string | null; customerCode: string | null; customer?: { name: string; code: string | null };
   attachments: ReceiptAttachment[];
   history?: { id: string; action: string; reason: string | null; performedBy?: { fullName: string } | null; createdAt: string }[];
+  glAccounts?: Partial<Record<"AR" | "CASH" | "BANK" | "WHT_RECEIVABLE" | "BANK_FEE", { code: string; name: string }>>;
 };
 export function newReceipt(): ReceiptInput {
   return { receiptDate: new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }), customerId: "", customerBranch: "",
