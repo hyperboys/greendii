@@ -76,6 +76,29 @@ database deployment process, run `npm run db:generate` from `api`, and restart t
 API. The additive, re-runnable SQL defaults existing types to no extra viewers.
 No database schema changes are applied automatically by the application.
 
+### Commission approval schema patch
+
+The Approval Flow page groups Commission with the Quotation, Work Order and
+Handover flow cards. Commission has its own ordered role chips, drag/arrow
+reordering and OR-role selection. Use **บันทึก Commission** for this card;
+the general Save/Reset controls and step-to-role mapping do not change its flow.
+
+`npm run db:generate` regenerates Prisma Client; it does not change the database.
+If Commission tables were created using the earlier SQL and `/commissions/pending`
+reports a missing `approval_flow_snapshot` column, back up the database and apply
+the [additive approval configuration patch](api/prisma/migrations/20261129000000_commission_approval_configuration/migration.sql)
+to the same database/schema used by the API. Do not rerun the original Commission
+creation script against existing tables.
+
+The patch is transactional and re-runnable. It adds the two approval fields and
+the configuration table, preserves existing configuration/snapshots, and assigns
+the original Marketing OR roles (`sale_mgr`, `admin_mgr`) then Director flow to
+previously submitted documents without a snapshot. Backfilled documents increment
+`row_version`; refresh any open document before approving. Amounts and statuses
+remain unchanged. Restart the API and reload the UI after applying the patch.
+Direct SQL execution does not register a Prisma migration; reconcile migration
+history separately before switching to `prisma migrate deploy`.
+
 ### Accounting customer and supplier pages
 
 In Accounting, open Master Data and select Customers or Suppliers. Add, View,

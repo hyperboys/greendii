@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ApprovalsAPI } from '@/lib/api'
-import type { PendingApprovals } from '@/types'
+import { ApprovalsAPI, CommissionsAPI } from '@/lib/api'
+import type { CommissionRequest, PendingApprovals } from '@/types'
 import { CheckSquare } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -11,6 +11,8 @@ export default function ApprovalsPage() {
   const router = useRouter()
   const [data, setData] = useState<PendingApprovals | null>(null)
   const [loading, setLoading] = useState(true)
+  const [commissions, setCommissions] = useState<CommissionRequest[]>([])
+  const [commissionError, setCommissionError] = useState(false)
 
   useEffect(() => {
     ApprovalsAPI.pending()
@@ -18,8 +20,11 @@ export default function ApprovalsPage() {
       .catch(() => toast.error('โหลดข้อมูลไม่สำเร็จ'))
       .finally(() => setLoading(false))
   }, [])
+  useEffect(() => {
+    CommissionsAPI.pending().then(setCommissions).catch(() => setCommissionError(true))
+  }, [])
 
-  const total = (data?.quotations.length ?? 0) + (data?.workOrders.length ?? 0) + (data?.prs.length ?? 0) + (data?.handovers.length ?? 0)
+  const total = (data?.quotations.length ?? 0) + (data?.workOrders.length ?? 0) + (data?.prs.length ?? 0) + (data?.handovers.length ?? 0) + commissions.length
 
   return (
     <div>
@@ -30,6 +35,7 @@ export default function ApprovalsPage() {
         </div>
       </div>
 
+      {commissionError && <p className="text-sm text-red-700 mb-4">โหลดรายการ Commission ไม่สำเร็จ กรุณาลองใหม่</p>}
       {loading ? (
         <div className="text-center py-16 text-gray-400">กำลังโหลด…</div>
       ) : total === 0 ? (
@@ -76,6 +82,28 @@ export default function ApprovalsPage() {
                       <td>{w.project}</td>
                       <td className="text-xs text-gray-500">{w.installDate ? new Date(w.installDate).toLocaleDateString('en-GB') : '-'}</td>
                       <td className="text-xs text-gray-500">{new Date(w.createdAt).toLocaleDateString('en-GB')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {commissions.length > 0 && (
+            <div className="card p-5">
+              <h3 className="font-semibold text-gray-800 mb-3">Commission Requests · {commissions.length} รายการ</h3>
+              <table className="data-table">
+                <thead>
+                  <tr><th>เลขที่</th><th>Sale</th><th className="text-right">ยอดรวม</th><th>Step</th><th>วันที่</th></tr>
+                </thead>
+                <tbody>
+                  {commissions.map(request => (
+                    <tr key={request.id} className="cursor-pointer" onClick={() => router.push(`/commissions/${request.id}`)}>
+                      <td className="font-mono text-xs font-semibold text-green-dark">{request.requestNo}</td>
+                      <td>{request.saleUser?.fullName || '-'}</td>
+                      <td className="text-right">฿{new Intl.NumberFormat('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(request.totalCommissionAmount || 0))}</td>
+                      <td>{request.currentApprovalStep}</td>
+                      <td className="text-xs text-gray-500">{new Date(request.createdAt).toLocaleDateString('en-GB')}</td>
                     </tr>
                   ))}
                 </tbody>

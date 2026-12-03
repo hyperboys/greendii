@@ -318,7 +318,7 @@ router.post('/', authenticate, upload.array('files', 10), async (req, res, next)
     }
   }
   try {
-    const { category, quotationId, workOrderId, handOverJobId, purchaseRequestId, purchaseOrderId, poAmount } = req.body;
+    const { category, quotationId, workOrderId, handOverJobId, purchaseRequestId, purchaseOrderId, commissionRequestId, poAmount } = req.body;
     const normalizedCategory = normalizeAttachmentCategory(category);
     const parsedPoAmount = parsePoAmount(poAmount);
     if (handOverJobId) {
@@ -337,6 +337,12 @@ router.post('/', authenticate, upload.array('files', 10), async (req, res, next)
     await assertWorkOrderAttachmentEditable(req, workOrderId, normalizedCategory);
     await assertHandoverAttachmentEditable(req, handOverJobId);
     await assertPurchaseRequestAttachmentEditable(req, purchaseRequestId);
+    if (commissionRequestId) {
+      const commissionRequest = await prisma.commissionRequest.findUnique({ where: { id: commissionRequestId } });
+      if (!commissionRequest) invalid('ไม่พบใบเบิกคอมมิชชัน');
+      if (!['DRAFT', 'RETURNED'].includes(commissionRequest.status)) invalid('แนบไฟล์ได้เฉพาะ DRAFT หรือ RETURNED');
+      if (commissionRequest.saleUserId !== req.user.id && req.user.role !== 'admin') invalid('ไม่มีสิทธิ์แนบไฟล์เอกสารของผู้อื่น', 403);
+    }
     const saved = [];
     for (const file of req.files || []) {
       let filename, fileUrl;
@@ -367,6 +373,7 @@ router.post('/', authenticate, upload.array('files', 10), async (req, res, next)
           handOverJobId: handOverJobId || null,
           purchaseRequestId: purchaseRequestId || null,
           purchaseOrderId: purchaseOrderId || null,
+          commissionRequestId: commissionRequestId || null,
         },
       });
 
@@ -506,6 +513,12 @@ router.delete('/:id', authenticate, async (req, res, next) => {
         }
       }
       return res.json({ message: 'ลบเอกสารแนบแล้ว' });
+    }
+    if (att.commissionRequestId) {
+      const commissionRequest = await prisma.commissionRequest.findUnique({ where: { id: att.commissionRequestId } });
+      if (!commissionRequest) invalid('ไม่พบใบเบิกคอมมิชชัน');
+      if (!['DRAFT', 'RETURNED'].includes(commissionRequest.status)) invalid('ลบไฟล์แนบได้เฉพาะ DRAFT หรือ RETURNED');
+      if (commissionRequest.saleUserId !== req.user.id && req.user.role !== 'admin') invalid('ไม่มีสิทธิ์ลบไฟล์เอกสารของผู้อื่น', 403);
     }
     const normalizedCategory = normalizeAttachmentCategory(att.category);
     await assertQuotationAttachmentEditable(req, att.quotationId);

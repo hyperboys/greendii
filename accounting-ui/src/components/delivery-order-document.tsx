@@ -14,7 +14,36 @@ function wrapText(value: string, width: number) {
   });
 }
 
-export function deliveryOrderPrintPages(items: DeliveryOrderLine[], charsPerLine = 27, lineHeight = 17, pageHeight = 430, codeWidth = 12, unitWidth = 6, wrapDescription = (value: string) => wrapText(value, charsPerLine)) {
+function wrapDescriptionText(value: string, width: number) {
+  const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  return value.split("\n").flatMap(line => {
+    const characters = Array.from(graphemes.segment(line), part => part.segment);
+    if (!characters.length) return [""];
+    const lines: string[] = [];
+    let start = 0;
+    while (start < characters.length) {
+      let end = start;
+      let usedWidth = 0;
+      while (end < characters.length) {
+        // Latin glyphs use less horizontal space than Thai glyphs at the same font size.
+        const characterWidth = /^[\x20-\x7e]$/.test(characters[end]) ? 0.5 : 1;
+        if (end > start && usedWidth + characterWidth > width) break;
+        usedWidth += characterWidth;
+        end++;
+      }
+      if (end < characters.length) {
+        let wordBreak = end;
+        while (wordBreak > start && !/\s/u.test(characters[wordBreak - 1])) wordBreak--;
+        if (wordBreak > start) end = wordBreak;
+      }
+      lines.push(characters.slice(start, end).join(""));
+      start = end;
+    }
+    return lines;
+  });
+}
+
+export function deliveryOrderPrintPages(items: DeliveryOrderLine[], charsPerLine = 27, lineHeight = 17, pageHeight = 430, codeWidth = 12, unitWidth = 6, wrapDescription = (value: string) => wrapDescriptionText(value, charsPerLine)) {
   const pages: { item: DeliveryOrderLine; height: number; continuation: boolean }[][] = [[]];
   const linesPerChunk = Math.min(20, Math.floor((pageHeight - 6) / lineHeight));
   let used = 0;
@@ -148,7 +177,8 @@ export function DeliveryOrderPrintStyles() {
       html, body, .accounting-shell { background: white !important; }
       body * { visibility: hidden !important; }
       #so-print-doc, #so-print-doc * { visibility: visible !important; }
-      #so-print-doc { position: absolute !important; left: 0; top: 0; width: 100%; min-width: 0 !important; max-width: none; padding: 0; margin: 0; }
+      #so-print-doc { position: absolute !important; left: 0; top: 0; width: 100%; min-width: 0 !important; max-width: none; padding: 0; margin: 0; font-size: 11pt !important; }
+      #so-print-doc .so-lines { font-size: 12pt !important; }
       #so-print-doc .so-paper { padding: 0; break-after: page; }
       #so-print-doc .so-paper:last-child { break-after: auto; }
       .so-preview { overflow: visible !important; }

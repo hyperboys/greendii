@@ -56,6 +56,7 @@ test("Invoice defaults reset on customer/branch switch and use selected branch a
   assert.equal(first.billingAddressId, "a1");
   assert.equal(first.shippingAddressId, "a2");
   const second = model.branchDefaults(customer, "b2");
+  assert.equal(second.customerBranch, "00001");
   assert.equal(second.address, "Address B");
   assert.equal(second.shippingAddress, "Address B");
   assert.equal(second.billingAddressId, "a3");

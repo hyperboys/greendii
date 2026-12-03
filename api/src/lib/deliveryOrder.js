@@ -89,7 +89,7 @@ async function deliveryOrderData(tx, body) {
   const vatCents = vatConfig === 'NO_VAT' ? 0 : Math.round(taxable * 7 / 100);
   if (taxable + vatCents > 999999999999) invalid('ยอดสุทธิเกินช่วงจำนวนเงินที่รองรับ');
   return {
-    docDate, customerId, customerBranch: branch?.name || text(body.customerBranch, 'สาขา') || customer.branch || 'สำนักงานใหญ่',
+    docDate, customerId, customerBranch: branch?.code || text(body.customerBranch, 'สาขา') || customer.branch || 'สำนักงานใหญ่',
     customerTel: text(body.customerTel === undefined ? branch?.tel ?? customer.tel : body.customerTel, 'โทรศัพท์ลูกค้า'),
     customerFax: text(body.customerFax === undefined ? branch?.fax ?? customer.fax : body.customerFax, 'โทรสารลูกค้า'),
     deliveryDate, creditTerm, vatConfig,

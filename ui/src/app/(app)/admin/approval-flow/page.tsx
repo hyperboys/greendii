@@ -7,6 +7,7 @@ import { useSettingsStore } from '@/store/settings'
 import type { User } from '@/types'
 import { GripVertical, Plus, Save, RefreshCw, X, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import CommissionApprovalConfig from '@/components/CommissionApprovalConfig'
 
 const WO_APPROVED_NOTIFY_KEY = 'workOrderApprovedNotify'
 const APPROVAL_BYPASS_KEY = 'approvalBypassConfig'
@@ -552,6 +553,7 @@ export default function ApprovalFlowPage() {
             onReorder={(from, to) => reorder(doc.key, from, to)}
           />
         ))}
+        <CommissionApprovalConfig />
       </div>
     </div>
   )

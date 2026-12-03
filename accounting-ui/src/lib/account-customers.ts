@@ -54,7 +54,7 @@ export function branchDefaults(customer: AccountCustomer, branchId?: string) {
   const billing = branch?.addresses.find(a => a.kind === "billing") ?? branch?.addresses.find(a => a.kind === "both");
   const shipping = branch?.addresses.find(a => a.kind === "shipping") ?? branch?.addresses.find(a => a.kind === "both");
   return {
-    customerBranchId: branch?.id ?? "", customerBranch: branch?.name ?? customer.branch ?? "",
+    customerBranchId: branch?.id ?? "", customerBranch: branch?.code ?? customer.branch ?? "",
     billingAddressId: billing?.id ?? "", shippingAddressId: shipping?.id ?? "",
     address: billing?.address ?? (branch ? "" : customer.billingAddress ?? customer.address ?? ""),
     shippingAddress: shipping?.address ?? (branch ? "" : customer.shippingAddress ?? ""),

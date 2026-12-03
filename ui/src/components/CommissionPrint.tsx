@@ -1,0 +1,248 @@
+import type { CommissionRequest, CommissionRequestDetail } from '@/types'
+import { formatBangkokDate } from '@/lib/timezone'
+
+interface PrintLine {
+  description: string
+  quantity?: number | string
+  unit?: string
+  price?: number | string
+  amount?: number | string
+}
+
+const formatMoney = (value: number | string | null | undefined) =>
+  value == null
+    ? '-'
+    : new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value))
+
+const getLines = (detail: CommissionRequestDetail): PrintLine[] => {
+  const quotationItems = detail.work?.quotation?.items ?? []
+  if (quotationItems.length) {
+    return quotationItems.map(item => ({
+      description: item.desc,
+      quantity: item.qty,
+      unit: item.unit,
+      price: item.price,
+      amount: item.amount,
+    }))
+  }
+
+  const workItems = detail.work?.items ?? []
+  if (workItems.length) {
+    return workItems.map(item => ({
+      description: item.desc,
+      quantity: item.qty,
+      unit: item.unit,
+    }))
+  }
+
+  return [{
+    description: detail.work?.products || 'Work Order',
+    quantity: 1,
+    unit: 'Lot',
+    amount: detail.poAmountSnapshot,
+  }]
+}
+
+const getMonthLabel = (value: string) =>
+  new Intl.DateTimeFormat('th-TH', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Bangkok',
+  }).format(new Date(value))
+
+const getDescription = (detail: CommissionRequestDetail) =>
+  getLines(detail).map(line => line.description).filter(Boolean).join(', ') || '-'
+
+export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
+  const details = doc.details ?? []
+  const totalCommission = details.reduce((sum, detail) => sum + Number(detail.commissionAmount || 0), 0)
+  const blankCoverRows = Math.max(0, 20 - details.length)
+
+  return (
+    <div className="print-sheet commission-print">
+      <section className="commission-print-page commission-cover-page">
+        <h1 className="commission-cover-title">
+          สรุปรายละเอียดการเบิกค่าคอมประจำเดือน {getMonthLabel(doc.requestDate)}
+        </h1>
+        <div className="commission-cover-meta">
+          <span>เลขที่ใบเบิก: {doc.requestNo}</span>
+          <span>วันที่: {formatBangkokDate(doc.requestDate) || '-'}</span>
+          <span>Sale: {doc.saleUser?.fullName || '-'}</span>
+        </div>
+
+        <table className="commission-cover-table">
+          <colgroup>
+            <col className="commission-cover-no" />
+            <col className="commission-cover-description" />
+            <col className="commission-cover-customer" />
+            <col className="commission-cover-project" />
+            <col className="commission-cover-wo" />
+            <col className="commission-cover-amount" />
+            <col className="commission-cover-amount" />
+            <col className="commission-cover-amount" />
+            <col className="commission-cover-amount" />
+            <col className="commission-cover-remark" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>No.</th>
+              <th>Description</th>
+              <th>Customer</th>
+              <th>Project</th>
+              <th>Work No.</th>
+              <th>Min</th>
+              <th>PO</th>
+              <th>Commission</th>
+              <th>Customer Commission</th>
+              <th>Remark</th>
+            </tr>
+          </thead>
+          <tbody>
+            {details.map((detail, index) => (
+              <tr key={detail.id}>
+                <td className="commission-center">{index + 1}</td>
+                <td>{getDescription(detail)}</td>
+                <td>{detail.customerNameSnapshot}</td>
+                <td>{detail.projectNameSnapshot}</td>
+                <td className="commission-center">{detail.workNo}</td>
+                <td className="commission-number">{formatMoney(detail.minAmountSnapshot)}</td>
+                <td className="commission-number">{formatMoney(detail.poAmountSnapshot)}</td>
+                <td className="commission-number">{formatMoney(detail.commissionAmount)}</td>
+                <td className="commission-number">-</td>
+                <td />
+              </tr>
+            ))}
+            {Array.from({ length: blankCoverRows }, (_, index) => (
+              <tr key={`blank-${index}`} aria-hidden="true">
+                {Array.from({ length: 10 }, (_, cell) => <td key={cell}>&nbsp;</td>)}
+              </tr>
+            ))}
+            <tr className="commission-cover-total">
+              <td colSpan={7} className="commission-number">Total</td>
+              <td className="commission-number">{formatMoney(totalCommission)}</td>
+              <td className="commission-number">-</td>
+              <td />
+            </tr>
+          </tbody>
+        </table>
+
+        <div className="commission-cover-bottom">
+          <div className="commission-payment-summary">
+            <strong>สรุปรายการจ่ายเงิน</strong>
+            <div>1. ค่า Commission Sale ({doc.saleUser?.fullName || '-'}) ใช้บัตรประชาชน ____________________</div>
+            <div>1. ค่า Commission Customer ใช้บัตรประชาชน ____________________</div>
+            <div className="commission-note">หมายเหตุ: สรุปรายละเอียดการเบิกค่าคอมประจำเดือน {getMonthLabel(doc.requestDate)}</div>
+          </div>
+          <div className="commission-signatures">
+            <div>
+              <span className="commission-signature-line" />
+              <strong>{doc.saleUser?.fullName || 'Sales'}</strong>
+              <span>Sales</span>
+            </div>
+            <div>
+              <span className="commission-signature-line" />
+              <strong>&nbsp;</strong>
+              <span>General Manager</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {details.map(detail => (
+        <CommissionFormPage key={detail.id} doc={doc} detail={detail} />
+      ))}
+    </div>
+  )
+}
+
+function CommissionFormPage({ doc, detail }: { doc: CommissionRequest; detail: CommissionRequestDetail }) {
+  const work = detail.work
+  const lines = getLines(detail)
+  const poAmount = Number(detail.poAmountSnapshot || 0)
+  const minAmount = Number(detail.minAmountSnapshot || 0)
+  const commissionBase = Number(detail.commissionBaseSnapshot || 0)
+  const commissionAmount = Number(detail.commissionAmount || 0)
+  const rate = Number(detail.commissionRateSnapshot || 0) * 100
+  const companyAmount = Math.max(0, commissionBase - commissionAmount)
+  const salesman = work?.sales?.fullName || doc.saleUser?.fullName || '-'
+
+  return (
+    <section className="commission-print-page commission-form-page">
+      <div className="commission-form-heading">
+        <div className="commission-form-title">Commission Request Form</div>
+        <div className="commission-form-approvers">
+          <div><strong>Acct.</strong><span>&nbsp;</span></div>
+          <div><strong>GM</strong><span>&nbsp;</span></div>
+          <div><strong>Salesman</strong><span>{salesman}</span></div>
+        </div>
+      </div>
+
+      <div className="commission-form-meta">
+        <div><strong>Customer</strong><span>{detail.customerNameSnapshot}</span></div>
+        <div><strong>Issue Date</strong><span>{formatBangkokDate(work?.createdAt) || '-'}</span></div>
+        <div><strong>Project Name</strong><span>{detail.projectNameSnapshot}</span></div>
+        <div><strong>Request Date</strong><span>{formatBangkokDate(doc.requestDate) || '-'}</span></div>
+        <div><strong>Work Order No.</strong><span>{detail.workNo}</span></div>
+        <div><strong>Salesman</strong><span>{salesman}</span></div>
+        <div><strong>Quotation No.</strong><span>{work?.quotation?.quoNo || '-'}</span></div>
+        <div><strong>Cost by</strong><span>&nbsp;</span></div>
+        <div className="commission-form-minimum">
+          <strong>Minimum selling price after handover</strong>
+          <span>{formatMoney(detail.minAmountSnapshot)}</span>
+        </div>
+      </div>
+
+      <table className="commission-form-table">
+        <colgroup>
+          <col className="commission-form-no" />
+          <col className="commission-form-description" />
+          <col className="commission-form-quantity" />
+          <col className="commission-form-unit" />
+          <col className="commission-form-price" />
+          <col className="commission-form-price" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Description</th>
+            <th>Q'ty</th>
+            <th>Unit</th>
+            <th>Sell</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line, index) => (
+            <tr key={`${detail.id}-${index}`}>
+              <td className="commission-center">{index + 1}</td>
+              <td>{line.description}</td>
+              <td className="commission-number">{line.quantity ?? '-'}</td>
+              <td className="commission-center">{line.unit || '-'}</td>
+              <td className="commission-number">{formatMoney(line.price)}</td>
+              <td className="commission-number">{formatMoney(line.amount)}</td>
+            </tr>
+          ))}
+          {Array.from({ length: Math.max(0, 8 - lines.length) }, (_, index) => (
+            <tr key={`form-blank-${detail.id}-${index}`} aria-hidden="true">
+              {Array.from({ length: 6 }, (_, cell) => <td key={cell}>&nbsp;</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="commission-form-bottom">
+        <div className="commission-form-note"><strong>Note:</strong> {work?.remark || ''}</div>
+        <div className="commission-form-totals">
+          <div><strong>Total Cost</strong><span>-</span></div>
+          <div><strong>Total Selling</strong><span>{formatMoney(poAmount)}</span></div>
+          <div><strong>Total PO</strong><span>{formatMoney(detail.poAmountSnapshot)}</span></div>
+          <div><strong>Sales {rate}%</strong><span>{formatMoney(detail.commissionAmount)}</span></div>
+          <div><strong>Actually Selling Price</strong><span>{formatMoney(detail.poAmountSnapshot)}</span></div>
+          <div><strong>Company {100 - rate}%</strong><span>{formatMoney(companyAmount)}</span></div>
+          <div><strong>Customer Commission Minimum Price</strong><span>{formatMoney(detail.minAmountSnapshot)}</span></div>
+          <div><strong>Commission</strong><span>{formatMoney(detail.commissionBaseSnapshot)}</span></div>
+        </div>
+      </div>
+    </section>
+  )
+}

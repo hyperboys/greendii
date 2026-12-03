@@ -10,6 +10,9 @@ const { BANGKOK_TIME_ZONE } = require('./timezone');
 
 // Configuration patterns for supported document types according to Overview.txt
 const DOC_PATTERNS = {
+  commission_request: { prefix: 'CR', padLen: 5, separator: '', periodType: 'YYMM' },
+  commission:         { prefix: 'CR', padLen: 5, separator: '', periodType: 'YYMM' },
+  cr:                 { prefix: 'CR', padLen: 5, separator: '', periodType: 'YYMM' },
   provisional_delivery_order: { prefix: 'SO', padLen: 5, separator: '-', periodType: 'YYMM' },
   so:                          { prefix: 'SO', padLen: 5, separator: '-', periodType: 'YYMM' },
   invoice:                     { prefix: 'IV', padLen: 4, separator: '',  periodType: 'BEYYMM' },

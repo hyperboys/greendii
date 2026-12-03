@@ -30,6 +30,8 @@ enum ApprovalAction {
   submit
   approve
   reject
+  return
+  cancel
 }
 
 // ─────────────────────────────────────────────
@@ -60,35 +62,40 @@ model User {
   createdAt          DateTime @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime @updatedAt @db.Timestamptz(3)
 
-  quotations         Quotation[]
-  workOrders         WorkOrder[]
-  workOrderCloseLogs WorkOrderCloseLog[]
-  workOrderIssueLogs WorkOrderIssueLog[]
-  handOverJobs       HandOverJob[]
-  createdPurchaseOrders PurchaseOrder[] @relation("PurchaseOrderCreator")
-  purchaseRequests   PurchaseRequest[]
-  approvalLogs       ApprovalLog[]
-  notifications      Notification[]
-  accountingNotifications AccountingNotification[]
-  activityLogs       ActivityLog[]
-  sentEmailLogs      EmailLog[]
-  customers          Customer[]
-  workOrderPoAudits  WorkOrderPoAudit[]
-  refreshTokens      RefreshToken[]
-  quotationCounters  QuotationCounter[]
-  workOrderReadLogs  WorkOrderReadLog[]
-  domainAuditLogs    AuditLog[]
-  accountingAssignment AccountingUserRole?
+  quotations                    Quotation[]
+  workOrders                    WorkOrder[]
+  workOrderCloseLogs            WorkOrderCloseLog[]
+  workOrderIssueLogs            WorkOrderIssueLog[]
+  handOverJobs                  HandOverJob[]
+  createdPurchaseOrders         PurchaseOrder[]          @relation("PurchaseOrderCreator")
+  purchaseRequests              PurchaseRequest[]
+  approvalLogs                  ApprovalLog[]
+  notifications                 Notification[]
+  accountingNotifications       AccountingNotification[]
+  activityLogs                  ActivityLog[]
+  sentEmailLogs                 EmailLog[]
+  customers                     Customer[]
+  workOrderPoAudits             WorkOrderPoAudit[]
+  refreshTokens                 RefreshToken[]
+  quotationCounters             QuotationCounter[]
+  workOrderReadLogs             WorkOrderReadLog[]
+  domainAuditLogs               AuditLog[]
+  accountingAssignment          AccountingUserRole?
+  commissionConfirmedWorkOrders WorkOrder[]              @relation("WorkOrderPaymentConfirmedBy")
+  commissionRequests            CommissionRequest[]      @relation("CommissionRequestSale")
+  commissionCreatedRequests     CommissionRequest[]      @relation("CommissionRequestCreator")
+  commissionUpdatedRequests     CommissionRequest[]      @relation("CommissionRequestUpdater")
+  commissionPayments            CommissionPayment[]      @relation("CommissionPaymentPaidBy")
 
   @@map("users")
 }
 
 model AccountingRole {
-  id          String   @id @default(cuid())
-  name        String   @unique
+  id          String               @id @default(cuid())
+  name        String               @unique
   permissions String[]
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  createdAt   DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime             @updatedAt @db.Timestamptz(3)
   assignments AccountingUserRole[]
 
   @@map("accounting_roles")
@@ -111,9 +118,9 @@ model AccountingApprovalSignature {
 }
 
 model AccountingUserRole {
-  userId String @id
+  userId String         @id
   roleId String
-  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   role   AccountingRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
 
   @@index([roleId])
@@ -211,10 +218,10 @@ model AccountCustomer {
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @db.Timestamptz(3)
 
-  responsibleSaleId String? @map("responsible_sale_id")
-  responsibleSale AccountSale? @relation(fields: [responsibleSaleId], references: [id], onDelete: SetNull)
-  branches        AccountCustomerBranch[]
-  secondarySales  AccountCustomerSecondarySale[]
+  responsibleSaleId String?                        @map("responsible_sale_id")
+  responsibleSale   AccountSale?                   @relation(fields: [responsibleSaleId], references: [id], onDelete: SetNull)
+  branches          AccountCustomerBranch[]
+  secondarySales    AccountCustomerSecondarySale[]
 
   provisionalDeliveryOrders ProvisionalDeliveryOrder[]
   invoices                  Invoice[]
@@ -226,27 +233,27 @@ model AccountCustomer {
 }
 
 model AccountSale {
-  id        String   @id @default(cuid())
-  code      String   @unique
-  name      String
-  tel       String?
-  email     String?
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  customers AccountCustomer[]
+  id                 String                         @id @default(cuid())
+  code               String                         @unique
+  name               String
+  tel                String?
+  email              String?
+  active             Boolean                        @default(true)
+  createdAt          DateTime                       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime                       @updatedAt @db.Timestamptz(3)
+  customers          AccountCustomer[]
   secondaryCustomers AccountCustomerSecondarySale[]
-  invoices  Invoice[]
+  invoices           Invoice[]
 
   @@map("account_sales")
 }
 
 model AccountCustomerSecondarySale {
-  customerId String @map("customer_id")
+  customerId String          @map("customer_id")
   customer   AccountCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  saleId     String @map("sale_id")
-  sale       AccountSale @relation(fields: [saleId], references: [id], onDelete: Restrict)
-  position   Int @default(0)
+  saleId     String          @map("sale_id")
+  sale       AccountSale     @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  position   Int             @default(0)
 
   @@id([customerId, saleId])
   @@index([saleId])
@@ -254,30 +261,30 @@ model AccountCustomerSecondarySale {
 }
 
 model AccountCustomerBranch {
-  id         String @id @default(cuid())
-  customerId String @map("customer_id")
-  customer   AccountCustomer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  code       String
-  name       String
-  contactPerson String? @map("contact_person")
-  tel        String?
-  fax        String?
-  email      String?
-  position   Int @default(0)
-  addresses  AccountCustomerAddress[]
+  id            String                   @id @default(cuid())
+  customerId    String                   @map("customer_id")
+  customer      AccountCustomer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  code          String
+  name          String
+  contactPerson String?                  @map("contact_person")
+  tel           String?
+  fax           String?
+  email         String?
+  position      Int                      @default(0)
+  addresses     AccountCustomerAddress[]
 
   @@unique([customerId, code])
   @@map("account_customer_branches")
 }
 
 model AccountCustomerAddress {
-  id       String @id @default(cuid())
-  branchId String @map("branch_id")
+  id       String                @id @default(cuid())
+  branchId String                @map("branch_id")
   branch   AccountCustomerBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
   label    String
-  kind     String @default("both")
+  kind     String                @default("both")
   address  String
-  position Int @default(0)
+  position Int                   @default(0)
 
   @@index([branchId])
   @@map("account_customer_addresses")
@@ -348,19 +355,19 @@ model Supplier {
 }
 
 model SupplierBranch {
-  id             String @id @default(cuid())
-  supplierId     String @map("supplier_id")
-  supplier       Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  id             String         @id @default(cuid())
+  supplierId     String         @map("supplier_id")
+  supplier       Supplier       @relation(fields: [supplierId], references: [id], onDelete: Cascade)
   code           String
   name           String
   address        String?
-  billingAddress String? @map("billing_address")
-  contactPerson  String? @map("contact_person")
+  billingAddress String?        @map("billing_address")
+  contactPerson  String?        @map("contact_person")
   tel            String?
   fax            String?
   email          String?
-  isDefault      Boolean @default(false) @map("is_default")
-  position       Int @default(0)
+  isDefault      Boolean        @default(false) @map("is_default")
+  position       Int            @default(0)
   banks          SupplierBank[]
 
   @@unique([supplierId, code])
@@ -368,15 +375,15 @@ model SupplierBranch {
 }
 
 model SupplierBank {
-  id              String @id @default(cuid())
-  branchId        String @map("branch_id")
+  id              String         @id @default(cuid())
+  branchId        String         @map("branch_id")
   branch          SupplierBranch @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  bankName        String @map("bank_name")
-  bankBranch      String? @map("bank_branch")
-  bankAccountNo   String @map("bank_account_no")
-  bankAccountName String @map("bank_account_name")
-  isDefault       Boolean @default(false) @map("is_default")
-  position        Int @default(0)
+  bankName        String         @map("bank_name")
+  bankBranch      String?        @map("bank_branch")
+  bankAccountNo   String         @map("bank_account_no")
+  bankAccountName String         @map("bank_account_name")
+  isDefault       Boolean        @default(false) @map("is_default")
+  position        Int            @default(0)
 
   @@index([branchId])
   @@map("supplier_banks")
@@ -431,27 +438,27 @@ model Warehouse {
   updatedAt     DateTime       @updatedAt @db.Timestamptz(3)
   stockBalances StockBalance[]
 
-  goodsReceipts  GoodsReceipt[]
-  stockIssues    StockIssue[]
-  stockReturns   StockReturn[]
-  stockMovements StockMovement[]
+  goodsReceipts        GoodsReceipt[]
+  stockIssues          StockIssue[]
+  stockReturns         StockReturn[]
+  stockMovements       StockMovement[]
   stockOpeningBalances StockOpeningBalance[]
 
   @@map("warehouses")
 }
 
 model StockBalance {
-  id          String         @id @default(cuid())
-  warehouseId String         @map("warehouse_id")
-  warehouse   Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
-  productId   String         @map("product_id")
-  product     AccountProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
-  onHand      Decimal        @default(0) @map("on_hand") @db.Decimal(12, 3)
-  reserved    Decimal        @default(0) @db.Decimal(12, 3)
-  available   Decimal        @default(0) @db.Decimal(12, 3)
-  lowStockThreshold Decimal? @map("low_stock_threshold") @db.Decimal(12, 3)
-  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime       @updatedAt @db.Timestamptz(3)
+  id                String         @id @default(cuid())
+  warehouseId       String         @map("warehouse_id")
+  warehouse         Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  productId         String         @map("product_id")
+  product           AccountProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  onHand            Decimal        @default(0) @map("on_hand") @db.Decimal(12, 3)
+  reserved          Decimal        @default(0) @db.Decimal(12, 3)
+  available         Decimal        @default(0) @db.Decimal(12, 3)
+  lowStockThreshold Decimal?       @map("low_stock_threshold") @db.Decimal(12, 3)
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
 
   @@unique([warehouseId, productId])
   @@map("stock_balances")
@@ -474,7 +481,7 @@ model ChartOfAccount {
 model AccountingGlConfiguration {
   id                   String   @id @default("main")
   revision             Int      @default(0)
-  fiscalYearStartMonth  Int      @default(1) @map("fiscal_year_start_month")
+  fiscalYearStartMonth Int      @default(1) @map("fiscal_year_start_month")
   mappings             Json     @default("[]")
   policyNotes          String   @default("") @map("policy_notes")
   updatedAt            DateTime @updatedAt @db.Timestamptz(3)
@@ -593,52 +600,66 @@ model QuotationItem {
 // ─────────────────────────────────────────────
 
 model WorkOrder {
-  id              String      @id @default(cuid())
-  woNo            String      @unique
-  active          Boolean     @default(true)
-  revisionNo      Int         @default(0)
-  rootWorkOrderId String?
-  rootWorkOrder   WorkOrder?  @relation("WorkOrderRevisions", fields: [rootWorkOrderId], references: [id])
-  revisions       WorkOrder[] @relation("WorkOrderRevisions")
-  quotationId     String?
-  quotation       Quotation?  @relation(fields: [quotationId], references: [id])
-  salesId         String
-  sales           User        @relation(fields: [salesId], references: [id])
-  project         String
-  location        String?
-  products        String? // text description
-  items           Json        @default("[]")
-  responsibility  String?
-  customerName    String
-  contactName     String?
-  contactTel      String?
-  teamAssignment  String?
-  qcDate          DateTime?   @db.Timestamptz(3)
-  installDate     DateTime?   @db.Timestamptz(3)
-  dueDate         DateTime?   @db.Timestamptz(3)
-  completedAt     DateTime?   @db.Timestamptz(3)
-  remark          String?
-  docChecklist    Json        @default("{}")
-  hasPo           Boolean     @default(false) @map("has_po")
-  poAttachedDate  DateTime?   @map("po_attached_date") @db.Timestamptz(3)
-  poStatus        String      @default("ยังไม่มี PO") @map("po_status")
-  poRequirement   String      @default("required") @map("po_requirement")
-  noPoReason      String?     @map("no_po_reason")
-  noPoRemark      String?     @map("no_po_remark")
-  issueStatus     String      @default("none") @map("issue_status")
-  issueType       String?     @map("issue_type")
-  issueDetail     String?     @map("issue_detail")
-  issueOwner      String?     @map("issue_owner")
-  issueExpectedAt DateTime?   @map("issue_expected_at") @db.Timestamptz(3)
-  issueBlockedAt  DateTime?   @map("issue_blocked_at") @db.Timestamptz(3)
-  issueResolvedAt DateTime?   @map("issue_resolved_at") @db.Timestamptz(3)
-  status          DocStatus   @default(draft)
-  approvalStep    Int         @default(0)
-  isClosed        Boolean     @default(false)
-  closedAt        DateTime?   @db.Timestamptz(3)
-  closeRemark     String?     @map("close_remark")
-  createdAt       DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
+  id                       String                    @id @default(cuid())
+  woNo                     String                    @unique
+  active                   Boolean                   @default(true)
+  revisionNo               Int                       @default(0)
+  rootWorkOrderId          String?
+  rootWorkOrder            WorkOrder?                @relation("WorkOrderRevisions", fields: [rootWorkOrderId], references: [id])
+  revisions                WorkOrder[]               @relation("WorkOrderRevisions")
+  quotationId              String?
+  quotation                Quotation?                @relation(fields: [quotationId], references: [id])
+  salesId                  String
+  sales                    User                      @relation(fields: [salesId], references: [id])
+  project                  String
+  location                 String?
+  products                 String? // text description
+  items                    Json                      @default("[]")
+  responsibility           String?
+  customerName             String
+  contactName              String?
+  contactTel               String?
+  teamAssignment           String?
+  qcDate                   DateTime?                 @db.Timestamptz(3)
+  installDate              DateTime?                 @db.Timestamptz(3)
+  dueDate                  DateTime?                 @db.Timestamptz(3)
+  completedAt              DateTime?                 @db.Timestamptz(3)
+  remark                   String?
+  docChecklist             Json                      @default("{}")
+  hasPo                    Boolean                   @default(false) @map("has_po")
+  poAttachedDate           DateTime?                 @map("po_attached_date") @db.Timestamptz(3)
+  poStatus                 String                    @default("ยังไม่มี PO") @map("po_status")
+  poRequirement            String                    @default("required") @map("po_requirement")
+  noPoReason               String?                   @map("no_po_reason")
+  noPoRemark               String?                   @map("no_po_remark")
+  commissionEligible       Boolean                   @default(false) @map("commission_eligible")
+  paymentReceived          Boolean                   @default(false) @map("payment_received")
+  paymentReceivedDate      DateTime?                 @map("payment_received_date") @db.Timestamptz(3)
+  paymentReceivedAmount    Decimal?                  @map("payment_received_amount") @db.Decimal(18, 2)
+  paymentReference         String?                   @map("payment_reference")
+  paymentConfirmedById     String?                   @map("payment_confirmed_by")
+  paymentConfirmedBy       User?                     @relation("WorkOrderPaymentConfirmedBy", fields: [paymentConfirmedById], references: [id])
+  paymentConfirmedAt       DateTime?                 @map("payment_confirmed_at") @db.Timestamptz(3)
+  commissionRate           Decimal                   @default(0.33) @map("commission_rate") @db.Decimal(9, 6)
+  commissionEntitlement    Decimal                   @default(0) @map("commission_entitlement") @db.Decimal(18, 2)
+  commissionReservedAmount Decimal                   @default(0) @map("commission_reserved_amount") @db.Decimal(18, 2)
+  commissionApprovedAmount Decimal                   @default(0) @map("commission_approved_amount") @db.Decimal(18, 2)
+  commissionPaidAmount     Decimal                   @default(0) @map("commission_paid_amount") @db.Decimal(18, 2)
+  commissionRequestDetails CommissionRequestDetail[]
+  issueStatus              String                    @default("none") @map("issue_status")
+  issueType                String?                   @map("issue_type")
+  issueDetail              String?                   @map("issue_detail")
+  issueOwner               String?                   @map("issue_owner")
+  issueExpectedAt          DateTime?                 @map("issue_expected_at") @db.Timestamptz(3)
+  issueBlockedAt           DateTime?                 @map("issue_blocked_at") @db.Timestamptz(3)
+  issueResolvedAt          DateTime?                 @map("issue_resolved_at") @db.Timestamptz(3)
+  status                   DocStatus                 @default(draft)
+  approvalStep             Int                       @default(0)
+  isClosed                 Boolean                   @default(false)
+  closedAt                 DateTime?                 @db.Timestamptz(3)
+  closeRemark              String?                   @map("close_remark")
+  createdAt                DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime                  @updatedAt @db.Timestamptz(3)
 
   handOverJobs              HandOverJob[]
   quotationLinks            WorkOrderQuotation[]
@@ -656,6 +677,89 @@ model WorkOrder {
   stockReturns              StockReturn[]
 
   @@map("work_orders")
+}
+
+model CommissionRequest {
+  id                    String    @id @default(cuid())
+  requestNo             String    @unique @map("request_no")
+  requestDate           DateTime  @default(now()) @map("request_date") @db.Timestamptz(3)
+  saleUserId            String    @map("sale_user_id")
+  saleUser              User      @relation("CommissionRequestSale", fields: [saleUserId], references: [id])
+  totalWork             Int       @default(0) @map("total_work")
+  totalCommissionAmount Decimal   @default(0) @map("total_commission_amount") @db.Decimal(18, 2)
+  status                String    @default("DRAFT")
+  currentApprovalStep   Int       @default(0) @map("current_approval_step")
+  approvalFlowSnapshot  Json      @default("[]") @map("approval_flow_snapshot")
+  approvalRoles         String[]  @default([]) @map("approval_roles")
+  submittedById         String?   @map("submitted_by")
+  submittedAt           DateTime? @map("submitted_at") @db.Timestamptz(3)
+  approvedAt            DateTime? @map("approved_at") @db.Timestamptz(3)
+  paidAt                DateTime? @map("paid_at") @db.Timestamptz(3)
+  createdById           String    @map("created_by")
+  createdBy             User      @relation("CommissionRequestCreator", fields: [createdById], references: [id])
+  updatedById           String?   @map("updated_by")
+  updatedBy             User?     @relation("CommissionRequestUpdater", fields: [updatedById], references: [id])
+  rowVersion            Int       @default(1) @map("row_version")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  details      CommissionRequestDetail[]
+  payments     CommissionPayment[]
+  attachments  Attachment[]
+  approvalLogs ApprovalLog[]
+
+  @@index([saleUserId, status])
+  @@index([status, currentApprovalStep])
+  @@map("commission_requests")
+}
+
+model CommissionApprovalConfig {
+  id     String @id @default("main")
+  stages Json
+
+  @@map("commission_approval_config")
+}
+
+model CommissionRequestDetail {
+  id                     String            @id @default(cuid())
+  commissionRequestId    String            @map("commission_request_id")
+  commissionRequest      CommissionRequest @relation(fields: [commissionRequestId], references: [id], onDelete: Cascade)
+  workId                 String            @map("work_id")
+  work                   WorkOrder         @relation(fields: [workId], references: [id])
+  workNo                 String            @map("work_no")
+  customerId             String?           @map("customer_id")
+  customerNameSnapshot   String            @map("customer_name_snapshot")
+  projectNameSnapshot    String            @map("project_name_snapshot")
+  poAmountSnapshot       Decimal           @map("po_amount_snapshot") @db.Decimal(18, 2)
+  minAmountSnapshot      Decimal           @map("min_amount_snapshot") @db.Decimal(18, 2)
+  commissionBaseSnapshot Decimal           @map("commission_base_snapshot") @db.Decimal(18, 2)
+  commissionRateSnapshot Decimal           @map("commission_rate_snapshot") @db.Decimal(9, 6)
+  commissionAmount       Decimal           @map("commission_amount") @db.Decimal(18, 2)
+  paidAmount             Decimal           @default(0) @map("paid_amount") @db.Decimal(18, 2)
+  lineStatus             String            @default("RESERVED") @map("line_status")
+  createdAt              DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([commissionRequestId])
+  @@index([workId])
+  @@unique([commissionRequestId, workId], map: "commission_request_details_request_work_key")
+  @@map("commission_request_details")
+}
+
+model CommissionPayment {
+  id                  String            @id @default(cuid())
+  commissionRequestId String            @map("commission_request_id")
+  commissionRequest   CommissionRequest @relation(fields: [commissionRequestId], references: [id], onDelete: Cascade)
+  paymentDate         DateTime          @map("payment_date") @db.Timestamptz(3)
+  paymentAmount       Decimal           @map("payment_amount") @db.Decimal(18, 2)
+  paymentReference    String            @map("payment_reference")
+  paymentMethod       String            @map("payment_method")
+  paidById            String            @map("paid_by")
+  paidBy              User              @relation("CommissionPaymentPaidBy", fields: [paidById], references: [id])
+  paidAt              DateTime          @default(now()) @map("paid_at") @db.Timestamptz(3)
+
+  @@index([commissionRequestId, paidAt])
+  @@map("commission_payments")
 }
 
 model WorkOrderReadLog {
@@ -820,10 +924,10 @@ model PurchaseRequest {
   createdAt                    DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt                    DateTime          @updatedAt @db.Timestamptz(3)
 
-  items          PurchaseRequestItem[]
-  approvalLogs   ApprovalLog[]
-  attachments    Attachment[]
-  purchaseOrders PurchaseOrder[]
+  items                   PurchaseRequestItem[]
+  approvalLogs            ApprovalLog[]
+  attachments             Attachment[]
+  purchaseOrders          PurchaseOrder[]
   purchaseOrderReferences PurchaseOrderPurchaseRequest[]
 
   @@index([rootPurchaseRequestId, revisionNo])
@@ -855,22 +959,24 @@ model PurchaseRequestItem {
 // ─────────────────────────────────────────────
 
 model ApprovalLog {
-  id            String           @id @default(cuid())
-  docType       String // 'quotation' | 'workorder' | 'handover' | 'pr'
-  quotationId   String?
-  quotation     Quotation?       @relation(fields: [quotationId], references: [id])
-  workOrderId   String?
-  workOrder     WorkOrder?       @relation(fields: [workOrderId], references: [id])
-  handOverJobId String?
-  handOverJob   HandOverJob?     @relation(fields: [handOverJobId], references: [id])
-  prId          String?
-  pr            PurchaseRequest? @relation(fields: [prId], references: [id])
-  approverId    String
-  approver      User             @relation(fields: [approverId], references: [id])
-  step          Int
-  action        ApprovalAction
-  comment       String?
-  actedAt       DateTime         @default(now()) @db.Timestamptz(3)
+  id                  String             @id @default(cuid())
+  docType             String // 'quotation' | 'workorder' | 'handover' | 'pr'
+  quotationId         String?
+  quotation           Quotation?         @relation(fields: [quotationId], references: [id])
+  workOrderId         String?
+  workOrder           WorkOrder?         @relation(fields: [workOrderId], references: [id])
+  handOverJobId       String?
+  handOverJob         HandOverJob?       @relation(fields: [handOverJobId], references: [id])
+  prId                String?
+  pr                  PurchaseRequest?   @relation(fields: [prId], references: [id])
+  commissionRequestId String?            @map("commission_request_id")
+  commissionRequest   CommissionRequest? @relation(fields: [commissionRequestId], references: [id])
+  approverId          String
+  approver            User               @relation(fields: [approverId], references: [id])
+  step                Int
+  action              ApprovalAction
+  comment             String?
+  actedAt             DateTime           @default(now()) @db.Timestamptz(3)
 
   @@map("approval_logs")
 }
@@ -970,37 +1076,39 @@ model ActivityLog {
 // ─────────────────────────────────────────────
 
 model Attachment {
-  id                String           @id @default(cuid())
-  filename          String
-  originalName      String
-  mimeType          String
-  size              Int
-  category          String?
-  poAmount          Decimal?         @map("po_amount") @db.Decimal(12, 2)
-  fileUrl           String?
-  quotationId       String?
-  quotation         Quotation?       @relation(fields: [quotationId], references: [id])
-  workOrderId       String?
-  workOrder         WorkOrder?       @relation(fields: [workOrderId], references: [id])
-  handOverJobId     String?
-  handOverJob       HandOverJob?     @relation(fields: [handOverJobId], references: [id])
-  purchaseRequestId String?
-  purchaseRequest   PurchaseRequest? @relation(fields: [purchaseRequestId], references: [id])
-  purchaseOrderId   String?          @map("purchase_order_id")
-  purchaseOrder     PurchaseOrder?   @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
-  receiptVoucherId String?          @map("receipt_voucher_id")
-  receiptVoucher   ReceiptVoucher? @relation(fields: [receiptVoucherId], references: [id], onDelete: Restrict)
-  paymentVoucherId String?          @map("payment_voucher_id")
-  paymentVoucher   PaymentVoucher? @relation(fields: [paymentVoucherId], references: [id], onDelete: Restrict)
-  chequePaymentId String? @map("cheque_payment_id")
-  chequePayment ChequePayment? @relation(fields: [chequePaymentId], references: [id], onDelete: Restrict)
-  goodsReceiptId String? @map("goods_receipt_id")
-  goodsReceipt GoodsReceipt? @relation(fields: [goodsReceiptId], references: [id], onDelete: Restrict)
-  stockIssueId String? @map("stock_issue_id")
-  stockIssue StockIssue? @relation(fields: [stockIssueId], references: [id], onDelete: Restrict)
-  stockReturnId String? @map("stock_return_id")
-  stockReturn StockReturn? @relation(fields: [stockReturnId], references: [id], onDelete: Restrict)
-  uploadedAt        DateTime         @default(now()) @db.Timestamptz(3)
+  id                  String             @id @default(cuid())
+  filename            String
+  originalName        String
+  mimeType            String
+  size                Int
+  category            String?
+  poAmount            Decimal?           @map("po_amount") @db.Decimal(12, 2)
+  fileUrl             String?
+  quotationId         String?
+  quotation           Quotation?         @relation(fields: [quotationId], references: [id])
+  workOrderId         String?
+  workOrder           WorkOrder?         @relation(fields: [workOrderId], references: [id])
+  handOverJobId       String?
+  handOverJob         HandOverJob?       @relation(fields: [handOverJobId], references: [id])
+  purchaseRequestId   String?
+  purchaseRequest     PurchaseRequest?   @relation(fields: [purchaseRequestId], references: [id])
+  purchaseOrderId     String?            @map("purchase_order_id")
+  purchaseOrder       PurchaseOrder?     @relation(fields: [purchaseOrderId], references: [id], onDelete: SetNull)
+  receiptVoucherId    String?            @map("receipt_voucher_id")
+  receiptVoucher      ReceiptVoucher?    @relation(fields: [receiptVoucherId], references: [id], onDelete: Restrict)
+  paymentVoucherId    String?            @map("payment_voucher_id")
+  paymentVoucher      PaymentVoucher?    @relation(fields: [paymentVoucherId], references: [id], onDelete: Restrict)
+  chequePaymentId     String?            @map("cheque_payment_id")
+  chequePayment       ChequePayment?     @relation(fields: [chequePaymentId], references: [id], onDelete: Restrict)
+  goodsReceiptId      String?            @map("goods_receipt_id")
+  goodsReceipt        GoodsReceipt?      @relation(fields: [goodsReceiptId], references: [id], onDelete: Restrict)
+  stockIssueId        String?            @map("stock_issue_id")
+  stockIssue          StockIssue?        @relation(fields: [stockIssueId], references: [id], onDelete: Restrict)
+  stockReturnId       String?            @map("stock_return_id")
+  stockReturn         StockReturn?       @relation(fields: [stockReturnId], references: [id], onDelete: Restrict)
+  commissionRequestId String?            @map("commission_request_id")
+  commissionRequest   CommissionRequest? @relation(fields: [commissionRequestId], references: [id], onDelete: Cascade)
+  uploadedAt          DateTime           @default(now()) @db.Timestamptz(3)
 
   @@index([purchaseOrderId])
   @@index([receiptVoucherId], map: "attachments_receipt_idx")
@@ -1210,7 +1318,7 @@ model BillingNote {
   createdAt           DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime         @updatedAt @db.Timestamptz(3)
 
-  invoices BillingNoteInvoice[]
+  invoices           BillingNoteInvoice[]
   receiptAllocations ReceiptAllocation[]
 
   @@map("billing_notes")
@@ -1235,37 +1343,37 @@ model BillingNoteInvoice {
 }
 
 model CreditNote {
-  accountingApproval Json?             @map("accounting_approval")
-  id              String           @id @default(cuid())
-  lifecycleVersion Int             @default(0) @map("lifecycle_version")
-  confirmedAt     DateTime?        @map("confirmed_at") @db.Timestamptz(3)
-  customerName    String?          @map("customer_name")
-  customerCode    String?          @map("customer_code")
-  address         String?
-  taxId           String?          @map("tax_id")
-  contactPerson   String?          @map("contact_person")
-  remark          String?
-  invoiceNo       String?          @map("invoice_no")
-  invoiceDate     DateTime?        @map("invoice_date") @db.Timestamptz(3)
-  vatConfig       String?          @map("vat_config")
-  originalBeforeVat Decimal?       @map("original_before_vat") @db.Decimal(12, 2)
-  correctedBeforeVat Decimal?      @map("corrected_before_vat") @db.Decimal(12, 2)
-  cnNo            String           @unique
-  cnDate          DateTime         @default(now()) @db.Timestamptz(3)
-  invoiceId       String           @map("invoice_id")
-  invoice         Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  customerId      String?          @map("customer_id")
-  customer        AccountCustomer? @relation(fields: [customerId], references: [id])
-  customerBranch  String?          @default("สำนักงานใหญ่") @map("customer_branch")
-  reason          String?
-  amountBeforeVat Decimal          @default(0) @map("amount_before_vat") @db.Decimal(12, 2)
-  vat             Decimal          @default(0) @db.Decimal(12, 2)
-  netAmount       Decimal          @default(0) @map("net_amount") @db.Decimal(12, 2)
-  status          DocStatus        @default(draft)
-  approvalStep    Int              @default(0)
-  salesId         String?          @map("sales_id")
-  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+  accountingApproval Json?            @map("accounting_approval")
+  id                 String           @id @default(cuid())
+  lifecycleVersion   Int              @default(0) @map("lifecycle_version")
+  confirmedAt        DateTime?        @map("confirmed_at") @db.Timestamptz(3)
+  customerName       String?          @map("customer_name")
+  customerCode       String?          @map("customer_code")
+  address            String?
+  taxId              String?          @map("tax_id")
+  contactPerson      String?          @map("contact_person")
+  remark             String?
+  invoiceNo          String?          @map("invoice_no")
+  invoiceDate        DateTime?        @map("invoice_date") @db.Timestamptz(3)
+  vatConfig          String?          @map("vat_config")
+  originalBeforeVat  Decimal?         @map("original_before_vat") @db.Decimal(12, 2)
+  correctedBeforeVat Decimal?         @map("corrected_before_vat") @db.Decimal(12, 2)
+  cnNo               String           @unique
+  cnDate             DateTime         @default(now()) @db.Timestamptz(3)
+  invoiceId          String           @map("invoice_id")
+  invoice            Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  customerId         String?          @map("customer_id")
+  customer           AccountCustomer? @relation(fields: [customerId], references: [id])
+  customerBranch     String?          @default("สำนักงานใหญ่") @map("customer_branch")
+  reason             String?
+  amountBeforeVat    Decimal          @default(0) @map("amount_before_vat") @db.Decimal(12, 2)
+  vat                Decimal          @default(0) @db.Decimal(12, 2)
+  netAmount          Decimal          @default(0) @map("net_amount") @db.Decimal(12, 2)
+  status             DocStatus        @default(draft)
+  approvalStep       Int              @default(0)
+  salesId            String?          @map("sales_id")
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
 
   items CreditNoteLine[]
 
@@ -1291,41 +1399,41 @@ model CreditNoteLine {
 }
 
 model ReceiptVoucher {
-  accountingApproval Json?             @map("accounting_approval")
-  id            String           @id @default(cuid())
-  lifecycleVersion Int           @default(0) @map("lifecycle_version")
-  confirmedAt   DateTime?        @map("confirmed_at") @db.Timestamptz(3)
-  customerName  String?          @map("customer_name")
-  customerCode  String?          @map("customer_code")
-  customerBranch String?         @map("customer_branch")
-  address       String?
-  taxId         String?          @map("tax_id")
-  whtCertificateNo String?       @map("wht_certificate_no")
-  rvNo          String           @unique
-  receiptDate   DateTime         @default(now()) @db.Timestamptz(3)
-  customerId    String?          @map("customer_id")
-  customer      AccountCustomer? @relation(fields: [customerId], references: [id])
-  paymentMethod String           @default("transfer") @map("payment_method") // cash | transfer | cheque
-  bankName      String?          @map("bank_name")
-  refNo         String?          @map("ref_no")
-  chequeNo      String?          @map("cheque_no")
-  chequeDate    DateTime?        @map("cheque_date") @db.Timestamptz(3)
-  receivedChequeState String?    @map("received_cheque_state")
-  chequeDepositedAt DateTime?    @map("cheque_deposited_at") @db.Timestamptz(3)
-  chequeClearedAt DateTime?      @map("cheque_cleared_at") @db.Timestamptz(3)
-  chequeDishonouredAt DateTime?  @map("cheque_dishonoured_at") @db.Timestamptz(3)
-  chequeDepositBank String?      @map("cheque_deposit_bank")
-  chequeDepositRef String?       @map("cheque_deposit_ref")
-  chequeDishonourReason String?  @map("cheque_dishonour_reason")
-  totalReceived Decimal          @default(0) @map("total_received") @db.Decimal(12, 2)
-  whtAmount     Decimal          @default(0) @map("wht_amount") @db.Decimal(12, 2)
-  bankFee       Decimal          @default(0) @map("bank_fee") @db.Decimal(12, 2)
-  remark        String?
-  status        DocStatus        @default(draft)
-  approvalStep  Int              @default(0)
-  salesId       String?          @map("sales_id")
-  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime         @updatedAt @db.Timestamptz(3)
+  accountingApproval    Json?            @map("accounting_approval")
+  id                    String           @id @default(cuid())
+  lifecycleVersion      Int              @default(0) @map("lifecycle_version")
+  confirmedAt           DateTime?        @map("confirmed_at") @db.Timestamptz(3)
+  customerName          String?          @map("customer_name")
+  customerCode          String?          @map("customer_code")
+  customerBranch        String?          @map("customer_branch")
+  address               String?
+  taxId                 String?          @map("tax_id")
+  whtCertificateNo      String?          @map("wht_certificate_no")
+  rvNo                  String           @unique
+  receiptDate           DateTime         @default(now()) @db.Timestamptz(3)
+  customerId            String?          @map("customer_id")
+  customer              AccountCustomer? @relation(fields: [customerId], references: [id])
+  paymentMethod         String           @default("transfer") @map("payment_method") // cash | transfer | cheque
+  bankName              String?          @map("bank_name")
+  refNo                 String?          @map("ref_no")
+  chequeNo              String?          @map("cheque_no")
+  chequeDate            DateTime?        @map("cheque_date") @db.Timestamptz(3)
+  receivedChequeState   String?          @map("received_cheque_state")
+  chequeDepositedAt     DateTime?        @map("cheque_deposited_at") @db.Timestamptz(3)
+  chequeClearedAt       DateTime?        @map("cheque_cleared_at") @db.Timestamptz(3)
+  chequeDishonouredAt   DateTime?        @map("cheque_dishonoured_at") @db.Timestamptz(3)
+  chequeDepositBank     String?          @map("cheque_deposit_bank")
+  chequeDepositRef      String?          @map("cheque_deposit_ref")
+  chequeDishonourReason String?          @map("cheque_dishonour_reason")
+  totalReceived         Decimal          @default(0) @map("total_received") @db.Decimal(12, 2)
+  whtAmount             Decimal          @default(0) @map("wht_amount") @db.Decimal(12, 2)
+  bankFee               Decimal          @default(0) @map("bank_fee") @db.Decimal(12, 2)
+  remark                String?
+  status                DocStatus        @default(draft)
+  approvalStep          Int              @default(0)
+  salesId               String?          @map("sales_id")
+  createdAt             DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime         @updatedAt @db.Timestamptz(3)
 
   allocations ReceiptAllocation[]
   attachments Attachment[]
@@ -1335,24 +1443,24 @@ model ReceiptVoucher {
 }
 
 model ReceiptAllocation {
-  id               String         @id @default(cuid())
-  receiptVoucherId String         @map("receipt_voucher_id")
-  receiptVoucher   ReceiptVoucher @relation(fields: [receiptVoucherId], references: [id], onDelete: Cascade)
-  invoiceId        String         @map("invoice_id")
-  invoice          Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  receivedAmount   Decimal        @default(0) @map("received_amount") @db.Decimal(12, 2)
-  whtAmount        Decimal        @default(0) @map("wht_amount") @db.Decimal(12, 2)
-  bankFee          Decimal        @default(0) @map("bank_fee") @db.Decimal(12, 2)
-  seq              Int            @default(0)
-  billingNoteId    String?        @map("billing_note_id")
-  billingNote      BillingNote?   @relation(fields: [billingNoteId], references: [id], onDelete: Restrict)
-  invoiceNo        String?        @map("invoice_no")
-  invoiceDate      DateTime?      @map("invoice_date") @db.Timestamptz(3)
-  invoiceNetAmount Decimal?       @map("invoice_net_amount") @db.Decimal(12, 2)
-  outstandingBefore Decimal?      @map("outstanding_before") @db.Decimal(12, 2)
+  id                String         @id @default(cuid())
+  receiptVoucherId  String         @map("receipt_voucher_id")
+  receiptVoucher    ReceiptVoucher @relation(fields: [receiptVoucherId], references: [id], onDelete: Cascade)
+  invoiceId         String         @map("invoice_id")
+  invoice           Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  receivedAmount    Decimal        @default(0) @map("received_amount") @db.Decimal(12, 2)
+  whtAmount         Decimal        @default(0) @map("wht_amount") @db.Decimal(12, 2)
+  bankFee           Decimal        @default(0) @map("bank_fee") @db.Decimal(12, 2)
+  seq               Int            @default(0)
+  billingNoteId     String?        @map("billing_note_id")
+  billingNote       BillingNote?   @relation(fields: [billingNoteId], references: [id], onDelete: Restrict)
+  invoiceNo         String?        @map("invoice_no")
+  invoiceDate       DateTime?      @map("invoice_date") @db.Timestamptz(3)
+  invoiceNetAmount  Decimal?       @map("invoice_net_amount") @db.Decimal(12, 2)
+  outstandingBefore Decimal?       @map("outstanding_before") @db.Decimal(12, 2)
+
   @@index([invoiceId], map: "receipt_allocations_invoice_idx")
   @@index([billingNoteId], map: "receipt_allocations_billing_idx")
-
   @@map("receipt_allocations")
 }
 
@@ -1361,35 +1469,35 @@ model ReceiptAllocation {
 // ─────────────────────────────────────────────
 
 model PurchaseOrder {
-  accountingApproval Json?             @map("accounting_approval")
-  id               String           @id @default(cuid())
-  poNo             String           @unique
-  poDate           DateTime         @default(now()) @db.Timestamptz(3)
-  purchaseType     String           @default("domestic") @map("purchase_type") // domestic | overseas
-  supplierId       String?          @map("supplier_id")
-  supplier         Supplier?        @relation(fields: [supplierId], references: [id])
-  supplierBranch   String?          @default("สำนักงานใหญ่") @map("supplier_branch")
-  supplierSnapshot Json?            @map("supplier_snapshot")
-  address          String?
-  contactPerson    String?          @map("contact_person")
-  remarks          String?
-  prId             String?          @map("pr_id")
-  pr               PurchaseRequest? @relation(fields: [prId], references: [id])
+  accountingApproval        Json?                          @map("accounting_approval")
+  id                        String                         @id @default(cuid())
+  poNo                      String                         @unique
+  poDate                    DateTime                       @default(now()) @db.Timestamptz(3)
+  purchaseType              String                         @default("domestic") @map("purchase_type") // domestic | overseas
+  supplierId                String?                        @map("supplier_id")
+  supplier                  Supplier?                      @relation(fields: [supplierId], references: [id])
+  supplierBranch            String?                        @default("สำนักงานใหญ่") @map("supplier_branch")
+  supplierSnapshot          Json?                          @map("supplier_snapshot")
+  address                   String?
+  contactPerson             String?                        @map("contact_person")
+  remarks                   String?
+  prId                      String?                        @map("pr_id")
+  pr                        PurchaseRequest?               @relation(fields: [prId], references: [id])
   purchaseRequestReferences PurchaseOrderPurchaseRequest[]
-  subTotal         Decimal          @default(0) @map("sub_total") @db.Decimal(12, 2)
-  discount         Decimal          @default(0) @db.Decimal(12, 2)
-  vat              Decimal          @default(0) @db.Decimal(12, 2)
-  vatConfig        String           @default("VAT7%") @map("vat_config")
-  netAmount        Decimal          @default(0) @map("net_amount") @db.Decimal(12, 2)
-  paymentTerm      Int              @default(30) @map("payment_term")
-  deliveryDate     DateTime?        @map("delivery_date") @db.Timestamptz(3)
-  deliveryLocation String?          @map("delivery_location")
-  status           DocStatus        @default(draft)
-  approvalStep     Int              @default(0)
-  createdById      String?          @map("created_by_id")
-  createdBy        User?            @relation("PurchaseOrderCreator", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
+  subTotal                  Decimal                        @default(0) @map("sub_total") @db.Decimal(12, 2)
+  discount                  Decimal                        @default(0) @db.Decimal(12, 2)
+  vat                       Decimal                        @default(0) @db.Decimal(12, 2)
+  vatConfig                 String                         @default("VAT7%") @map("vat_config")
+  netAmount                 Decimal                        @default(0) @map("net_amount") @db.Decimal(12, 2)
+  paymentTerm               Int                            @default(30) @map("payment_term")
+  deliveryDate              DateTime?                      @map("delivery_date") @db.Timestamptz(3)
+  deliveryLocation          String?                        @map("delivery_location")
+  status                    DocStatus                      @default(draft)
+  approvalStep              Int                            @default(0)
+  createdById               String?                        @map("created_by_id")
+  createdBy                 User?                          @relation("PurchaseOrderCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt                 DateTime                       @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime                       @updatedAt @db.Timestamptz(3)
 
   items                     PurchaseOrderLine[]
   attachments               Attachment[]
@@ -1400,20 +1508,20 @@ model PurchaseOrder {
 }
 
 model PurchaseOrderLine {
-  id              String          @id @default(cuid())
-  purchaseOrderId String          @map("purchase_order_id")
-  purchaseOrder   PurchaseOrder   @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  seq             Int             @default(0)
-  partNo          String?         @map("part_no")
-  productId       String?         @map("product_id")
-  product         AccountProduct? @relation(fields: [productId], references: [id])
-  desc            String
-  qty             Decimal         @default(0) @db.Decimal(12, 3)
-  unit            String          @default("")
-  unitPrice       Decimal         @default(0) @map("unit_price") @db.Decimal(12, 2)
-  discount        Decimal         @default(0) @db.Decimal(12, 2)
-  amount          Decimal         @default(0) @db.Decimal(12, 2)
-  remark          String?
+  id                String             @id @default(cuid())
+  purchaseOrderId   String             @map("purchase_order_id")
+  purchaseOrder     PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  seq               Int                @default(0)
+  partNo            String?            @map("part_no")
+  productId         String?            @map("product_id")
+  product           AccountProduct?    @relation(fields: [productId], references: [id])
+  desc              String
+  qty               Decimal            @default(0) @db.Decimal(12, 3)
+  unit              String             @default("")
+  unitPrice         Decimal            @default(0) @map("unit_price") @db.Decimal(12, 2)
+  discount          Decimal            @default(0) @db.Decimal(12, 2)
+  amount            Decimal            @default(0) @db.Decimal(12, 2)
+  remark            String?
   goodsReceiptLines GoodsReceiptLine[]
 
   @@map("purchase_order_lines")
@@ -1422,7 +1530,7 @@ model PurchaseOrderLine {
 model PurchaseOrderPurchaseRequest {
   purchaseOrderId   String          @map("purchase_order_id")
   purchaseOrder     PurchaseOrder   @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  purchaseRequestId String       @map("purchase_request_id")
+  purchaseRequestId String          @map("purchase_request_id")
   purchaseRequest   PurchaseRequest @relation(fields: [purchaseRequestId], references: [id], onDelete: Restrict)
 
   @@id([purchaseOrderId, purchaseRequestId])
@@ -1466,7 +1574,7 @@ model ContractorPaymentRequest {
   createdAt                 DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt                 DateTime      @updatedAt @db.Timestamptz(3)
 
-  items ContractorPaymentRequestLine[]
+  items           ContractorPaymentRequestLine[]
   paymentVouchers PaymentVoucher[]
 
   @@unique([poId, paymentRound])
@@ -1487,115 +1595,115 @@ model ContractorPaymentRequestLine {
 }
 
 model GoodsReceipt {
-  accountingApproval Json?    @map("accounting_approval")
-  id           String        @id @default(cuid())
-  grNo         String        @unique
-  lifecycleVersion Int @default(0) @map("lifecycle_version")
-  requestKey String? @unique @map("request_key")
-  requestHash String? @map("request_hash")
-  poNo String? @map("po_no")
-  supplierSnapshot Json? @map("supplier_snapshot")
-  warehouseSnapshot Json? @map("warehouse_snapshot")
-  approvedAt DateTime? @map("approved_at") @db.Timestamptz(3)
-  approvedById String? @map("approved_by_id")
-  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
-  cancellationReason String? @map("cancellation_reason")
-  receiptDate  DateTime      @default(now()) @db.Timestamptz(3)
-  poId         String        @map("po_id")
-  po           PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
-  supplierId   String?       @map("supplier_id")
-  supplier     Supplier?     @relation(fields: [supplierId], references: [id])
-  warehouseId  String?       @map("warehouse_id")
-  warehouse    Warehouse?    @relation(fields: [warehouseId], references: [id])
-  sender       String?
-  receiver     String?
-  remark       String?
-  status       DocStatus     @default(draft)
-  approvalStep Int           @default(0)
-  createdById  String?       @map("created_by_id")
-  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  accountingApproval Json?         @map("accounting_approval")
+  id                 String        @id @default(cuid())
+  grNo               String        @unique
+  lifecycleVersion   Int           @default(0) @map("lifecycle_version")
+  requestKey         String?       @unique @map("request_key")
+  requestHash        String?       @map("request_hash")
+  poNo               String?       @map("po_no")
+  supplierSnapshot   Json?         @map("supplier_snapshot")
+  warehouseSnapshot  Json?         @map("warehouse_snapshot")
+  approvedAt         DateTime?     @map("approved_at") @db.Timestamptz(3)
+  approvedById       String?       @map("approved_by_id")
+  cancelledAt        DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason String?       @map("cancellation_reason")
+  receiptDate        DateTime      @default(now()) @db.Timestamptz(3)
+  poId               String        @map("po_id")
+  po                 PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  supplierId         String?       @map("supplier_id")
+  supplier           Supplier?     @relation(fields: [supplierId], references: [id])
+  warehouseId        String?       @map("warehouse_id")
+  warehouse          Warehouse?    @relation(fields: [warehouseId], references: [id])
+  sender             String?
+  receiver           String?
+  remark             String?
+  status             DocStatus     @default(draft)
+  approvalStep       Int           @default(0)
+  createdById        String?       @map("created_by_id")
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(3)
 
-  items GoodsReceiptLine[]
+  items       GoodsReceiptLine[]
   attachments Attachment[]
 
   @@map("goods_receipts")
 }
 
 model GoodsReceiptLine {
-  unitCost              Decimal? @map("unit_cost") @db.Decimal(38, 12)
-  costEvidence          String?  @map("cost_evidence")
-  id                    String          @id @default(cuid())
-  goodsReceiptId        String          @map("goods_receipt_id")
-  goodsReceipt          GoodsReceipt    @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
-  seq                   Int             @default(0)
-  poLineId String? @map("po_line_id")
-  poLine PurchaseOrderLine? @relation(fields: [poLineId], references: [id], onDelete: Restrict)
-  productSnapshot Json? @map("product_snapshot")
-  desc String?
-  unit String?
-  pendingQty Decimal @default(0) @map("pending_qty") @db.Decimal(12, 3)
-  productId             String?         @map("product_id")
-  product               AccountProduct? @relation(fields: [productId], references: [id])
-  orderedQty            Decimal         @default(0) @map("ordered_qty") @db.Decimal(12, 3)
-  previouslyReceivedQty Decimal         @default(0) @map("previously_received_qty") @db.Decimal(12, 3)
-  remainingQty          Decimal         @default(0) @map("remaining_qty") @db.Decimal(12, 3)
-  currentReceiptQty     Decimal         @default(0) @map("current_receipt_qty") @db.Decimal(12, 3)
+  unitCost              Decimal?           @map("unit_cost") @db.Decimal(38, 12)
+  costEvidence          String?            @map("cost_evidence")
+  id                    String             @id @default(cuid())
+  goodsReceiptId        String             @map("goods_receipt_id")
+  goodsReceipt          GoodsReceipt       @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  seq                   Int                @default(0)
+  poLineId              String?            @map("po_line_id")
+  poLine                PurchaseOrderLine? @relation(fields: [poLineId], references: [id], onDelete: Restrict)
+  productSnapshot       Json?              @map("product_snapshot")
+  desc                  String?
+  unit                  String?
+  pendingQty            Decimal            @default(0) @map("pending_qty") @db.Decimal(12, 3)
+  productId             String?            @map("product_id")
+  product               AccountProduct?    @relation(fields: [productId], references: [id])
+  orderedQty            Decimal            @default(0) @map("ordered_qty") @db.Decimal(12, 3)
+  previouslyReceivedQty Decimal            @default(0) @map("previously_received_qty") @db.Decimal(12, 3)
+  remainingQty          Decimal            @default(0) @map("remaining_qty") @db.Decimal(12, 3)
+  currentReceiptQty     Decimal            @default(0) @map("current_receipt_qty") @db.Decimal(12, 3)
 
   @@index([poLineId])
   @@map("goods_receipt_lines")
 }
 
 model PaymentVoucher {
-  accountingApproval Json?   @map("accounting_approval")
-  id              String    @id @default(cuid())
-  lifecycleVersion Int      @default(0) @map("lifecycle_version")
-  requestKey      String?   @unique @map("request_key")
-  requestHash     String?   @map("request_hash")
-  pvNo            String    @unique
-  pvDate          DateTime  @default(now()) @db.Timestamptz(3)
-  supplierId      String?   @map("supplier_id")
-  supplier        Supplier? @relation(fields: [supplierId], references: [id])
-  sourceDocType   String?   @map("source_doc_type") // po | ps | pr
-  sourceDocId     String?   @map("source_doc_id")
-  contractorPaymentRequestId String? @map("contractor_payment_request_id")
-  contractorPaymentRequest ContractorPaymentRequest? @relation(fields: [contractorPaymentRequestId], references: [id], onDelete: Restrict)
-  sourceNo        String?   @map("source_no")
-  sourceDate      DateTime? @map("source_date") @db.Timestamptz(3)
-  poNo            String?   @map("po_no")
-  supplierSnapshot Json?    @map("supplier_snapshot")
-  taxpayerType    String?   @map("taxpayer_type")
-  taxDescription  String?   @map("tax_description")
-  remark          String?
-  approvedById    String?   @map("approved_by_id")
-  approvedAt      DateTime? @map("approved_at") @db.Timestamptz(3)
-  paidAt          DateTime? @map("paid_at") @db.Timestamptz(3)
-  paidById        String?   @map("paid_by_id")
-  paymentRecordedAt DateTime? @map("payment_recorded_at") @db.Timestamptz(3)
-  payerBank       String?   @map("payer_bank")
-  payeeBank       String?   @map("payee_bank")
-  paymentReference String?  @map("payment_reference")
-  recipient       String?
-  reversedAt      DateTime? @map("reversed_at") @db.Timestamptz(3)
-  reversedById    String?   @map("reversed_by_id")
-  reversalRecordedAt DateTime? @map("reversal_recorded_at") @db.Timestamptz(3)
-  reversalReference String? @map("reversal_reference")
-  amountBeforeTax Decimal   @default(0) @map("amount_before_tax") @db.Decimal(12, 2)
-  vat             Decimal   @default(0) @db.Decimal(12, 2)
-  wht             Decimal   @default(0) @db.Decimal(12, 2)
-  otherDeduction  Decimal   @default(0) @map("other_deduction") @db.Decimal(12, 2)
-  netPayment      Decimal   @default(0) @map("net_payment") @db.Decimal(12, 2)
-  paymentMethod   String    @default("transfer") @map("payment_method")
-  bankAccount     String?   @map("bank_account")
-  status          DocStatus @default(draft)
-  approvalStep    Int       @default(0)
-  createdById     String?   @map("created_by_id")
-  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  accountingApproval         Json?                     @map("accounting_approval")
+  id                         String                    @id @default(cuid())
+  lifecycleVersion           Int                       @default(0) @map("lifecycle_version")
+  requestKey                 String?                   @unique @map("request_key")
+  requestHash                String?                   @map("request_hash")
+  pvNo                       String                    @unique
+  pvDate                     DateTime                  @default(now()) @db.Timestamptz(3)
+  supplierId                 String?                   @map("supplier_id")
+  supplier                   Supplier?                 @relation(fields: [supplierId], references: [id])
+  sourceDocType              String?                   @map("source_doc_type") // po | ps | pr
+  sourceDocId                String?                   @map("source_doc_id")
+  contractorPaymentRequestId String?                   @map("contractor_payment_request_id")
+  contractorPaymentRequest   ContractorPaymentRequest? @relation(fields: [contractorPaymentRequestId], references: [id], onDelete: Restrict)
+  sourceNo                   String?                   @map("source_no")
+  sourceDate                 DateTime?                 @map("source_date") @db.Timestamptz(3)
+  poNo                       String?                   @map("po_no")
+  supplierSnapshot           Json?                     @map("supplier_snapshot")
+  taxpayerType               String?                   @map("taxpayer_type")
+  taxDescription             String?                   @map("tax_description")
+  remark                     String?
+  approvedById               String?                   @map("approved_by_id")
+  approvedAt                 DateTime?                 @map("approved_at") @db.Timestamptz(3)
+  paidAt                     DateTime?                 @map("paid_at") @db.Timestamptz(3)
+  paidById                   String?                   @map("paid_by_id")
+  paymentRecordedAt          DateTime?                 @map("payment_recorded_at") @db.Timestamptz(3)
+  payerBank                  String?                   @map("payer_bank")
+  payeeBank                  String?                   @map("payee_bank")
+  paymentReference           String?                   @map("payment_reference")
+  recipient                  String?
+  reversedAt                 DateTime?                 @map("reversed_at") @db.Timestamptz(3)
+  reversedById               String?                   @map("reversed_by_id")
+  reversalRecordedAt         DateTime?                 @map("reversal_recorded_at") @db.Timestamptz(3)
+  reversalReference          String?                   @map("reversal_reference")
+  amountBeforeTax            Decimal                   @default(0) @map("amount_before_tax") @db.Decimal(12, 2)
+  vat                        Decimal                   @default(0) @db.Decimal(12, 2)
+  wht                        Decimal                   @default(0) @db.Decimal(12, 2)
+  otherDeduction             Decimal                   @default(0) @map("other_deduction") @db.Decimal(12, 2)
+  netPayment                 Decimal                   @default(0) @map("net_payment") @db.Decimal(12, 2)
+  paymentMethod              String                    @default("transfer") @map("payment_method")
+  bankAccount                String?                   @map("bank_account")
+  status                     DocStatus                 @default(draft)
+  approvalStep               Int                       @default(0)
+  createdById                String?                   @map("created_by_id")
+  createdAt                  DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime                  @updatedAt @db.Timestamptz(3)
 
-  items          PaymentVoucherLine[]
-  chequePayments ChequePayment[]
-  attachments    Attachment[]
+  items                   PaymentVoucherLine[]
+  chequePayments          ChequePayment[]
+  attachments             Attachment[]
   supplierBillSettlements SupplierBillSettlement[]
 
   @@index([sourceDocType, sourceDocId])
@@ -1614,41 +1722,41 @@ model PaymentVoucherLine {
 }
 
 model ChequePayment {
-  id               String         @id @default(cuid())
-  lifecycleVersion Int @default(0) @map("lifecycle_version")
-  requestKey String? @unique @map("request_key")
-  requestHash String? @map("request_hash")
-  docDate DateTime? @map("doc_date") @db.Timestamptz(3)
-  bankName String? @map("bank_name")
-  bankBranch String? @map("bank_branch")
-  bankAccountNo String? @map("bank_account_no")
-  pvNo String? @map("pv_no")
-  voucherSnapshot Json? @map("voucher_snapshot")
-  printedAt DateTime? @map("printed_at") @db.Timestamptz(3)
-  signedAt DateTime? @map("signed_at") @db.Timestamptz(3)
-  signer String?
-  recipient String?
-  clearedAt DateTime? @map("cleared_at") @db.Timestamptz(3)
-  clearingReference String? @map("clearing_reference")
-  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
-  cancelledById String? @map("cancelled_by_id")
-  cancellationReason String? @map("cancellation_reason")
-  reversalReference String? @map("reversal_reference")
-  attachments Attachment[]
-  cqNo             String         @unique
-  paymentVoucherId String         @map("payment_voucher_id")
-  paymentVoucher   PaymentVoucher @relation(fields: [paymentVoucherId], references: [id], onDelete: Cascade)
-  bankAccount      String         @map("bank_account")
-  chequeNo         String         @map("cheque_no")
-  chequeDate       DateTime       @db.Timestamptz(3)
-  payee            String
-  amount           Decimal        @default(0) @db.Decimal(12, 2)
-  status           String         @default("Prepared") // Prepared | Printed | Signed | Released | Cleared | Cancelled
-  releaseDate      DateTime?      @map("release_date") @db.Timestamptz(3)
-  remark           String?
-  createdById      String?        @map("created_by_id")
-  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+  id                 String         @id @default(cuid())
+  lifecycleVersion   Int            @default(0) @map("lifecycle_version")
+  requestKey         String?        @unique @map("request_key")
+  requestHash        String?        @map("request_hash")
+  docDate            DateTime?      @map("doc_date") @db.Timestamptz(3)
+  bankName           String?        @map("bank_name")
+  bankBranch         String?        @map("bank_branch")
+  bankAccountNo      String?        @map("bank_account_no")
+  pvNo               String?        @map("pv_no")
+  voucherSnapshot    Json?          @map("voucher_snapshot")
+  printedAt          DateTime?      @map("printed_at") @db.Timestamptz(3)
+  signedAt           DateTime?      @map("signed_at") @db.Timestamptz(3)
+  signer             String?
+  recipient          String?
+  clearedAt          DateTime?      @map("cleared_at") @db.Timestamptz(3)
+  clearingReference  String?        @map("clearing_reference")
+  cancelledAt        DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById      String?        @map("cancelled_by_id")
+  cancellationReason String?        @map("cancellation_reason")
+  reversalReference  String?        @map("reversal_reference")
+  attachments        Attachment[]
+  cqNo               String         @unique
+  paymentVoucherId   String         @map("payment_voucher_id")
+  paymentVoucher     PaymentVoucher @relation(fields: [paymentVoucherId], references: [id], onDelete: Cascade)
+  bankAccount        String         @map("bank_account")
+  chequeNo           String         @map("cheque_no")
+  chequeDate         DateTime       @db.Timestamptz(3)
+  payee              String
+  amount             Decimal        @default(0) @db.Decimal(12, 2)
+  status             String         @default("Prepared") // Prepared | Printed | Signed | Released | Cleared | Cancelled
+  releaseDate        DateTime?      @map("release_date") @db.Timestamptz(3)
+  remark             String?
+  createdById        String?        @map("created_by_id")
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
 
   @@unique([bankAccount, chequeNo])
   @@map("cheque_payments")
@@ -1659,144 +1767,144 @@ model ChequePayment {
 // ─────────────────────────────────────────────
 
 model StockIssue {
-  accountingApproval Json?    @map("accounting_approval")
-  id           String     @id @default(cuid())
-  issueNo      String     @unique
-  lifecycleVersion Int @default(0) @map("lifecycle_version")
-  requestKey String? @unique @map("request_key")
-  requestHash String? @map("request_hash")
-  warehouseSnapshot Json? @map("warehouse_snapshot")
-  workOrderSnapshot Json? @map("work_order_snapshot")
-  requester String?
-  receiver String?
-  approvedAt DateTime? @map("approved_at") @db.Timestamptz(3)
-  approvedById String? @map("approved_by_id")
-  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
-  cancellationReason String? @map("cancellation_reason")
-  issueDate    DateTime   @default(now()) @db.Timestamptz(3)
-  workOrderId  String?    @map("work_order_id")
-  workOrder    WorkOrder? @relation(fields: [workOrderId], references: [id])
-  warehouseId  String?    @map("warehouse_id")
-  warehouse    Warehouse? @relation(fields: [warehouseId], references: [id])
-  remark       String?
-  status       DocStatus  @default(draft)
-  approvalStep Int        @default(0)
-  createdById  String?    @map("created_by_id")
-  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  accountingApproval Json?      @map("accounting_approval")
+  id                 String     @id @default(cuid())
+  issueNo            String     @unique
+  lifecycleVersion   Int        @default(0) @map("lifecycle_version")
+  requestKey         String?    @unique @map("request_key")
+  requestHash        String?    @map("request_hash")
+  warehouseSnapshot  Json?      @map("warehouse_snapshot")
+  workOrderSnapshot  Json?      @map("work_order_snapshot")
+  requester          String?
+  receiver           String?
+  approvedAt         DateTime?  @map("approved_at") @db.Timestamptz(3)
+  approvedById       String?    @map("approved_by_id")
+  cancelledAt        DateTime?  @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason String?    @map("cancellation_reason")
+  issueDate          DateTime   @default(now()) @db.Timestamptz(3)
+  workOrderId        String?    @map("work_order_id")
+  workOrder          WorkOrder? @relation(fields: [workOrderId], references: [id])
+  warehouseId        String?    @map("warehouse_id")
+  warehouse          Warehouse? @relation(fields: [warehouseId], references: [id])
+  remark             String?
+  status             DocStatus  @default(draft)
+  approvalStep       Int        @default(0)
+  createdById        String?    @map("created_by_id")
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
 
   items        StockIssueLine[]
   stockReturns StockReturn[]
-  attachments Attachment[]
+  attachments  Attachment[]
 
   @@map("stock_issues")
 }
 
 model StockIssueLine {
-  id           String         @id @default(cuid())
-  stockIssueId String         @map("stock_issue_id")
-  stockIssue   StockIssue     @relation(fields: [stockIssueId], references: [id], onDelete: Cascade)
-  seq          Int            @default(0)
-  productSnapshot Json? @map("product_snapshot")
-  returnLines StockReturnLine[]
-  productId    String         @map("product_id")
-  product      AccountProduct @relation(fields: [productId], references: [id])
-  requestedQty Decimal        @default(0) @map("requested_qty") @db.Decimal(12, 3)
-  issuedQty    Decimal        @default(0) @map("issued_qty") @db.Decimal(12, 3)
-  cancelledQty Decimal        @default(0) @map("cancelled_qty") @db.Decimal(12, 3)
+  id              String            @id @default(cuid())
+  stockIssueId    String            @map("stock_issue_id")
+  stockIssue      StockIssue        @relation(fields: [stockIssueId], references: [id], onDelete: Cascade)
+  seq             Int               @default(0)
+  productSnapshot Json?             @map("product_snapshot")
+  returnLines     StockReturnLine[]
+  productId       String            @map("product_id")
+  product         AccountProduct    @relation(fields: [productId], references: [id])
+  requestedQty    Decimal           @default(0) @map("requested_qty") @db.Decimal(12, 3)
+  issuedQty       Decimal           @default(0) @map("issued_qty") @db.Decimal(12, 3)
+  cancelledQty    Decimal           @default(0) @map("cancelled_qty") @db.Decimal(12, 3)
 
   @@map("stock_issue_lines")
 }
 
 model StockReturn {
-  accountingApproval Json?    @map("accounting_approval")
-  id           String      @id @default(cuid())
-  returnNo     String      @unique
-  lifecycleVersion Int @default(0) @map("lifecycle_version")
-  requestKey String? @unique @map("request_key")
-  requestHash String? @map("request_hash")
-  issueSnapshot Json? @map("issue_snapshot")
-  warehouseSnapshot Json? @map("warehouse_snapshot")
-  workOrderSnapshot Json? @map("work_order_snapshot")
-  sender String?
-  receiver String?
-  returnReason String? @map("return_reason")
-  approvedAt DateTime? @map("approved_at") @db.Timestamptz(3)
-  approvedById String? @map("approved_by_id")
-  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
-  cancellationReason String? @map("cancellation_reason")
-  returnDate   DateTime    @default(now()) @db.Timestamptz(3)
-  workOrderId  String?     @map("work_order_id")
-  workOrder    WorkOrder?  @relation(fields: [workOrderId], references: [id])
-  stockIssueId String?     @map("stock_issue_id")
-  stockIssue   StockIssue? @relation(fields: [stockIssueId], references: [id])
-  warehouseId  String?     @map("warehouse_id")
-  warehouse    Warehouse?  @relation(fields: [warehouseId], references: [id])
-  condition    String?     @default("good") // good | damaged
-  remark       String?
-  status       DocStatus   @default(draft)
-  approvalStep Int         @default(0)
-  createdById  String?     @map("created_by_id")
-  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  accountingApproval Json?       @map("accounting_approval")
+  id                 String      @id @default(cuid())
+  returnNo           String      @unique
+  lifecycleVersion   Int         @default(0) @map("lifecycle_version")
+  requestKey         String?     @unique @map("request_key")
+  requestHash        String?     @map("request_hash")
+  issueSnapshot      Json?       @map("issue_snapshot")
+  warehouseSnapshot  Json?       @map("warehouse_snapshot")
+  workOrderSnapshot  Json?       @map("work_order_snapshot")
+  sender             String?
+  receiver           String?
+  returnReason       String?     @map("return_reason")
+  approvedAt         DateTime?   @map("approved_at") @db.Timestamptz(3)
+  approvedById       String?     @map("approved_by_id")
+  cancelledAt        DateTime?   @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason String?     @map("cancellation_reason")
+  returnDate         DateTime    @default(now()) @db.Timestamptz(3)
+  workOrderId        String?     @map("work_order_id")
+  workOrder          WorkOrder?  @relation(fields: [workOrderId], references: [id])
+  stockIssueId       String?     @map("stock_issue_id")
+  stockIssue         StockIssue? @relation(fields: [stockIssueId], references: [id])
+  warehouseId        String?     @map("warehouse_id")
+  warehouse          Warehouse?  @relation(fields: [warehouseId], references: [id])
+  condition          String?     @default("good") // good | damaged
+  remark             String?
+  status             DocStatus   @default(draft)
+  approvalStep       Int         @default(0)
+  createdById        String?     @map("created_by_id")
+  createdAt          DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @db.Timestamptz(3)
 
-  items StockReturnLine[]
+  items       StockReturnLine[]
   attachments Attachment[]
 
   @@map("stock_returns")
 }
 
 model StockReturnLine {
-  id            String         @id @default(cuid())
-  stockReturnId String         @map("stock_return_id")
-  stockReturn   StockReturn    @relation(fields: [stockReturnId], references: [id], onDelete: Cascade)
-  seq           Int            @default(0)
-  stockIssueLineId String? @map("stock_issue_line_id")
-  stockIssueLine StockIssueLine? @relation(fields: [stockIssueLineId], references: [id], onDelete: Restrict)
-  productSnapshot Json? @map("product_snapshot")
-  issuedQty Decimal @default(0) @map("issued_qty") @db.Decimal(12, 3)
-  previouslyReturnedQty Decimal @default(0) @map("previously_returned_qty") @db.Decimal(12, 3)
-  pendingQty Decimal @default(0) @map("pending_qty") @db.Decimal(12, 3)
-  remainingQty Decimal @default(0) @map("remaining_qty") @db.Decimal(12, 3)
-  productId     String         @map("product_id")
-  product       AccountProduct @relation(fields: [productId], references: [id])
-  returnedQty   Decimal        @default(0) @map("returned_qty") @db.Decimal(12, 3)
+  id                    String          @id @default(cuid())
+  stockReturnId         String          @map("stock_return_id")
+  stockReturn           StockReturn     @relation(fields: [stockReturnId], references: [id], onDelete: Cascade)
+  seq                   Int             @default(0)
+  stockIssueLineId      String?         @map("stock_issue_line_id")
+  stockIssueLine        StockIssueLine? @relation(fields: [stockIssueLineId], references: [id], onDelete: Restrict)
+  productSnapshot       Json?           @map("product_snapshot")
+  issuedQty             Decimal         @default(0) @map("issued_qty") @db.Decimal(12, 3)
+  previouslyReturnedQty Decimal         @default(0) @map("previously_returned_qty") @db.Decimal(12, 3)
+  pendingQty            Decimal         @default(0) @map("pending_qty") @db.Decimal(12, 3)
+  remainingQty          Decimal         @default(0) @map("remaining_qty") @db.Decimal(12, 3)
+  productId             String          @map("product_id")
+  product               AccountProduct  @relation(fields: [productId], references: [id])
+  returnedQty           Decimal         @default(0) @map("returned_qty") @db.Decimal(12, 3)
 
-  @@map("stock_return_lines")
   @@index([stockIssueLineId], map: "stock_return_lines_issue_line_idx")
+  @@map("stock_return_lines")
 }
 
 model StockOpeningControl {
-  id         String   @id @default("default")
+  id          String   @id @default("default")
   cutoverDate DateTime @map("cutover_date") @db.Date
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("stock_opening_controls")
 }
 
 model StockOpeningBalance {
-  accountingApproval Json?      @map("accounting_approval")
-  id                String      @id @default(cuid())
-  openingNo         String      @unique @map("opening_no")
-  lifecycleVersion  Int         @default(1) @map("lifecycle_version")
-  requestKey        String?     @unique @map("request_key")
-  requestHash       String?     @map("request_hash")
-  warehouseId       String      @map("warehouse_id")
-  warehouse         Warehouse   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  warehouseSnapshot Json        @map("warehouse_snapshot")
-  cutoverDate       DateTime    @map("cutover_date") @db.Date
-  status            DocStatus   @default(draft)
-  approvalStep      Int         @default(0) @map("approval_step")
-  remark            String?
-  createdById       String?     @map("created_by_id")
-  approvedAt        DateTime?   @map("approved_at") @db.Timestamptz(3)
-  approvedById      String?     @map("approved_by_id")
-  cancelledAt       DateTime?   @map("cancelled_at") @db.Timestamptz(3)
-  cancellationReason String?    @map("cancellation_reason")
-  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
-  items             StockOpeningBalanceLine[]
+  accountingApproval Json?                     @map("accounting_approval")
+  id                 String                    @id @default(cuid())
+  openingNo          String                    @unique @map("opening_no")
+  lifecycleVersion   Int                       @default(1) @map("lifecycle_version")
+  requestKey         String?                   @unique @map("request_key")
+  requestHash        String?                   @map("request_hash")
+  warehouseId        String                    @map("warehouse_id")
+  warehouse          Warehouse                 @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  warehouseSnapshot  Json                      @map("warehouse_snapshot")
+  cutoverDate        DateTime                  @map("cutover_date") @db.Date
+  status             DocStatus                 @default(draft)
+  approvalStep       Int                       @default(0) @map("approval_step")
+  remark             String?
+  createdById        String?                   @map("created_by_id")
+  approvedAt         DateTime?                 @map("approved_at") @db.Timestamptz(3)
+  approvedById       String?                   @map("approved_by_id")
+  cancelledAt        DateTime?                 @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason String?                   @map("cancellation_reason")
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  items              StockOpeningBalanceLine[]
 
   @@index([warehouseId, cutoverDate])
   @@index([status, cutoverDate])
@@ -1804,16 +1912,16 @@ model StockOpeningBalance {
 }
 
 model StockOpeningBalanceLine {
-  id                    String             @id @default(cuid())
-  stockOpeningBalanceId String             @map("stock_opening_balance_id")
+  id                    String              @id @default(cuid())
+  stockOpeningBalanceId String              @map("stock_opening_balance_id")
   stockOpeningBalance   StockOpeningBalance @relation(fields: [stockOpeningBalanceId], references: [id], onDelete: Cascade)
-  seq                   Int                @default(0)
-  productId             String             @map("product_id")
-  product               AccountProduct     @relation(fields: [productId], references: [id], onDelete: Restrict)
-  productSnapshot       Json               @map("product_snapshot")
-  countedQty            Decimal            @map("counted_qty") @db.Decimal(12, 3)
-  bookQtyAtCutover      Decimal            @default(0) @map("book_qty_at_cutover") @db.Decimal(12, 3)
-  deltaQty              Decimal            @default(0) @map("delta_qty") @db.Decimal(12, 3)
+  seq                   Int                 @default(0)
+  productId             String              @map("product_id")
+  product               AccountProduct      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productSnapshot       Json                @map("product_snapshot")
+  countedQty            Decimal             @map("counted_qty") @db.Decimal(12, 3)
+  bookQtyAtCutover      Decimal             @default(0) @map("book_qty_at_cutover") @db.Decimal(12, 3)
+  deltaQty              Decimal             @default(0) @map("delta_qty") @db.Decimal(12, 3)
 
   @@unique([stockOpeningBalanceId, productId])
   @@map("stock_opening_balance_lines")
@@ -1850,17 +1958,17 @@ model StockMovement {
 }
 
 model StockValuation {
-  id             String   @id @default(cuid())
-  warehouseId    String   @map("warehouse_id")
-  productId      String   @map("product_id")
-  status         String   @default("unvalued")
-  quantity       Decimal  @db.Decimal(12, 3)
-  totalValue     Decimal? @map("total_value") @db.Decimal(38, 12)
-  lastMovementId String?  @map("last_movement_id")
+  id             String    @id @default(cuid())
+  warehouseId    String    @map("warehouse_id")
+  productId      String    @map("product_id")
+  status         String    @default("unvalued")
+  quantity       Decimal   @db.Decimal(12, 3)
+  totalValue     Decimal?  @map("total_value") @db.Decimal(38, 12)
+  lastMovementId String?   @map("last_movement_id")
   lastDate       DateTime? @map("last_date") @db.Timestamptz(3)
   provenance     Json
-  revision       Int      @default(1)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  revision       Int       @default(1)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([warehouseId, productId])
   @@map("stock_valuations")
@@ -1890,23 +1998,23 @@ model StockCostInitialization {
 }
 
 model StockTransfer {
-  id              String   @id @default(cuid())
-  transferNo      String   @unique @map("transfer_no")
-  requestKey      String   @unique @map("request_key")
-  requestHash     String   @map("request_hash")
-  sourceWarehouseId String @map("source_warehouse_id")
-  destinationWarehouseId String @map("destination_warehouse_id")
-  transferDate    DateTime @map("transfer_date") @db.Timestamptz(3)
-  status          String   @default("draft")
-  revision        Int      @default(1)
-  items           Json
-  snapshot        Json
-  remark          String?
-  createdById     String   @map("created_by_id")
-  approvedById    String?  @map("approved_by_id")
-  reason          String?
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                     String   @id @default(cuid())
+  transferNo             String   @unique @map("transfer_no")
+  requestKey             String   @unique @map("request_key")
+  requestHash            String   @map("request_hash")
+  sourceWarehouseId      String   @map("source_warehouse_id")
+  destinationWarehouseId String   @map("destination_warehouse_id")
+  transferDate           DateTime @map("transfer_date") @db.Timestamptz(3)
+  status                 String   @default("draft")
+  revision               Int      @default(1)
+  items                  Json
+  snapshot               Json
+  remark                 String?
+  createdById            String   @map("created_by_id")
+  approvedById           String?  @map("approved_by_id")
+  reason                 String?
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([status, transferDate])
   @@map("stock_transfers")

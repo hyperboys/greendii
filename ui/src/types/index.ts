@@ -43,6 +43,15 @@ export const DEFAULT_PERMISSIONS: PermissionDef[] = [
   { key: 'quo_edit',      label: 'แก้ไขใบเสนอราคา',   roles: ['admin','sales','sale_mgr'] },
   { key: 'quo_approve',   label: 'อนุมัติใบเสนอราคา', roles: ['admin','sale_mgr','admin_mgr','project_mgr','director'] },
   { key: 'workorders_view', label: 'ดูใบสั่งงาน',    roles: ['admin','sales','sale_mgr','admin_mgr','project_mgr','director','procurement','factory'] },
+  { key: 'commissions_view', label: 'ดู Commission', roles: ['admin','sales','sale_mgr','admin_mgr','director'] },
+  { key: 'commission_create', label: 'สร้างใบเบิก Commission', roles: ['admin','sales','sale_mgr'] },
+  { key: 'commission_submit', label: 'Submit Commission', roles: ['admin','sales','sale_mgr'] },
+  { key: 'commission_marketing_approve', label: 'อนุมัติ Commission ขั้น Marketing', roles: ['admin','sale_mgr','admin_mgr'] },
+  { key: 'commission_md_approve', label: 'อนุมัติ Commission ขั้น Managing Director', roles: ['admin','director'] },
+  { key: 'commission_cancel', label: 'ยกเลิก Commission', roles: ['admin','sales','sale_mgr','director'] },
+  { key: 'commission_payment', label: 'บันทึกจ่าย Commission', roles: ['admin','admin_mgr','director'] },
+  { key: 'commission_config', label: 'ตั้งค่า Commission', roles: ['admin','admin_mgr','director'] },
+  { key: 'commission_report', label: 'ดูรายงาน Commission', roles: ['admin','sale_mgr','admin_mgr','director'] },
   { key: 'workorder_email_view', label: 'ดูเมนูส่งอีเมล Work Order', roles: ['admin','sales','sale_mgr','admin_mgr','project_mgr','director'] },
   { key: 'wo_create',     label: 'สร้างใบสั่งงาน',    roles: ['admin','sales','sale_mgr','admin_mgr'] },
   { key: 'wo_approve',    label: 'อนุมัติใบสั่งงาน',  roles: ['admin','admin_mgr','project_mgr','director'] },
@@ -114,6 +123,7 @@ export const MENU_ITEMS = [
   { key: 'dashboard',  label: 'Dashboard' },
   { key: 'quotations', label: 'ใบเสนอราคา' },
   { key: 'workorders', label: 'ใบสั่งงาน' },
+  { key: 'commissions', label: 'Commission' },
   { key: 'workorder-email', label: 'ส่งอีเมล WO' },
   { key: 'handovers',  label: 'ส่งมอบงาน' },
   { key: 'pr',         label: 'ใบขอซื้อ' },
@@ -128,6 +138,7 @@ export const DEFAULT_MENU_ACCESS: Record<string, UserRole[]> = {
   dashboard:  ['admin','sales','sale_mgr','admin_mgr','project_mgr','director','procurement','factory'],
   quotations: ['admin','sales','sale_mgr','admin_mgr','project_mgr','director'],
   workorders: ['admin','sales','sale_mgr','admin_mgr','project_mgr','director','procurement','factory'],
+  commissions: ['admin','sales','sale_mgr','admin_mgr','director'],
   'workorder-email': ['admin','sales','sale_mgr','admin_mgr','project_mgr','director'],
   handovers:  ['admin','sales','sale_mgr','admin_mgr','project_mgr','director'],
   pr:         ['admin','sales','sale_mgr','admin_mgr','project_mgr','director','procurement'],
@@ -388,6 +399,18 @@ export interface WorkOrder {
   poRequirement?: 'required' | 'not_required' | string
   noPoReason?: string | null
   noPoRemark?: string | null
+  commissionEligible?: boolean
+  paymentReceived?: boolean
+  paymentReceivedDate?: string | null
+  paymentReceivedAmount?: number | string | null
+  paymentReference?: string | null
+  paymentConfirmedById?: string | null
+  paymentConfirmedAt?: string | null
+  commissionRate?: number | string
+  commissionEntitlement?: number | string
+  commissionReservedAmount?: number | string
+  commissionApprovedAmount?: number | string
+  commissionPaidAmount?: number | string
   issueStatus?: 'none' | 'blocked' | 'resolved' | string
   issueType?: string | null
   issueDetail?: string | null
@@ -663,11 +686,57 @@ export interface ApprovalLog {
   actedAt: string
 }
 
+export type CommissionStatus =
+  | 'DRAFT' | 'SUBMITTED' | 'IN_REVIEW' | 'RETURNED'
+  | 'REJECTED' | 'APPROVED' | 'PAYABLE' | 'PAID' | 'CANCELLED' | 'ADJUSTED'
+
+export interface CommissionRequestDetail {
+  id: string
+  workId: string
+  workNo: string
+  customerNameSnapshot: string
+  projectNameSnapshot: string
+  poAmountSnapshot: number | string
+  minAmountSnapshot: number | string
+  commissionBaseSnapshot: number | string
+  commissionRateSnapshot: number | string
+  commissionAmount: number | string
+  paidAmount: number | string
+  lineStatus: string
+  work?: WorkOrder
+}
+
+export interface CommissionRequest {
+  id: string
+  requestNo: string
+  requestDate: string
+  saleUserId: string
+  saleUser?: { id: string; fullName: string; role?: string }
+  totalWork: number
+  totalCommissionAmount: number | string
+  status: CommissionStatus
+  currentApprovalStep: number
+  approvalFlowSnapshot: string[][]
+  createdById?: string
+  submittedById?: string | null
+  submittedAt?: string | null
+  approvedAt?: string | null
+  paidAt?: string | null
+  rowVersion: number
+  details?: CommissionRequestDetail[]
+  payments?: Array<{ id: string; paymentDate: string; paymentAmount: number | string; paymentReference: string; paymentMethod: string; paidAt: string }>
+  attachments?: Attachment[]
+  approvalLogs?: ApprovalLog[]
+  createdAt: string
+  updatedAt: string
+}
+
 export interface PendingApprovals {
   quotations: Quotation[]
   workOrders: WorkOrder[]
   prs: PurchaseRequest[]
   handovers: HandOverJob[]
+  commissions?: CommissionRequest[]
 }
 
 // ─── ATTACHMENT ───────────────────────────────────────────────────────────────

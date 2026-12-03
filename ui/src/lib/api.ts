@@ -10,6 +10,7 @@ import type {
   WorkOrderEmailCandidate, WorkOrderEmailContext, EmailHistoryEntry,
   WorkOrderEmailRecipientPreset,
   PaginatedList,
+  CommissionRequest,
 } from '@/types'
 
 // ─── AXIOS INSTANCE ──────────────────────────────────────────────────────────
@@ -318,6 +319,51 @@ export const WorkOrdersAPI = {
     http.post<{ ok: boolean; isRead: boolean; readAt: string }>(`/workorders/${id}/mark-read`, {}).then(r => r.data),
   cancel: (id: string) => http.delete(`/workorders/${id}`).then(r => r.data),
   pdf: (id: string) => http.get(`/workorders/${id}/pdf`, { responseType: 'blob' }).then(r => r.data as Blob),
+}
+
+// ─── COMMISSION REQUESTS ───────────────────────────────────────────────────
+
+export const CommissionsAPI = {
+  getApprovalConfig: () => http.get<{ stages: string[][] }>('/commissions/approval-config').then(r => r.data),
+  updateApprovalConfig: (stages: string[][]) =>
+    http.put<{ stages: string[][] }>('/commissions/approval-config', { stages }).then(r => r.data),
+  eligibleWorks: (params?: Record<string, string>) =>
+    http.get<Array<WorkOrder & { poAmount: string; minAmount: string; commissionAmount: string; remainingCommission: string }>>('/commissions/eligible-works', { params }).then(r => r.data),
+  configureWorkOrder: (id: string, data: Record<string, unknown>) =>
+    http.put<WorkOrder>(`/commissions/workorders/${id}/config`, data).then(r => r.data),
+  list: (params?: Record<string, string>) =>
+    http.get<CommissionRequest[]>('/commissions', { params }).then(r => r.data),
+  listPage: (params?: Record<string, string>) =>
+    http.get<{ data: CommissionRequest[]; total: number; page: number; pageSize: number; totalPages: number }>('/commissions', { params })
+      .then(r => r.data),
+  report: () => http.get('/commissions/report/summary').then(r => r.data),
+  pending: () => http.get<CommissionRequest[]>('/commissions/pending').then(r => r.data),
+  get: (id: string) => http.get<CommissionRequest>(`/commissions/${id}`).then(r => r.data),
+  create: (workIds: string[]) =>
+    http.post<CommissionRequest>('/commissions', { workIds }).then(r => r.data),
+  update: (id: string, workIds: string[], rowVersion: number) =>
+    http.put<CommissionRequest>(`/commissions/${id}`, { workIds, rowVersion }).then(r => r.data),
+  submit: (id: string, comment?: string) =>
+    http.post<CommissionRequest>(`/commissions/${id}/submit`, { comment }).then(r => r.data),
+  approve: (id: string, rowVersion: number, comment?: string) =>
+    http.post<CommissionRequest>(`/commissions/${id}/approve`, { rowVersion, comment }).then(r => r.data),
+  return: (id: string, rowVersion: number, comment: string) =>
+    http.post<CommissionRequest>(`/commissions/${id}/return`, { rowVersion, comment }).then(r => r.data),
+  reject: (id: string, rowVersion: number, comment: string) =>
+    http.post<CommissionRequest>(`/commissions/${id}/reject`, { rowVersion, comment }).then(r => r.data),
+  cancel: (id: string, comment?: string) =>
+    http.post<CommissionRequest>(`/commissions/${id}/cancel`, { comment }).then(r => r.data),
+  payable: (id: string) =>
+    http.post<CommissionRequest>(`/commissions/${id}/payable`, {}).then(r => r.data),
+  pay: (id: string, data: { paymentDate?: string; paymentAmount?: number; paymentReference: string; paymentMethod: string }) =>
+    http.post(`/commissions/${id}/pay`, data).then(r => r.data),
+}
+
+export const CommissionReportsAPI = {
+  summary: (params?: { month?: string; saleId?: string }) =>
+    http.get('/commission-reports/summary', { params }).then(r => r.data),
+  exportCsv: (params?: { month?: string; saleId?: string }) =>
+    http.get('/commission-reports/export.csv', { params, responseType: 'blob' }).then(r => r.data as Blob),
 }
 
 // ─── WORK ORDER EMAILS ───────────────────────────────────────────────────────

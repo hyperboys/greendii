@@ -10,6 +10,7 @@ interface Props {
   onChange: (iso: string) => void
   className?: string
   placeholder?: string
+  popupPlacement?: 'top' | 'bottom'
   disabled?: boolean
   id?: string
 }
@@ -48,6 +49,7 @@ export default function DateInput({
   onChange,
   className = '',
   placeholder = 'dd/mm/yyyy',
+  popupPlacement = 'bottom',
   disabled = false,
   id,
 }: Props) {
@@ -58,6 +60,18 @@ export default function DateInput({
     return isNaN(d.getTime()) ? new Date() : d
   })
   const wrapRef = useRef<HTMLDivElement>(null)
+  const popupRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open || popupPlacement !== 'top') return
+    const frame = window.requestAnimationFrame(() => {
+      const popupTop = popupRef.current?.getBoundingClientRect().top
+      if (popupTop !== undefined && popupTop < 8) {
+        window.scrollBy({ top: popupTop - 8, behavior: 'smooth' })
+      }
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [open, popupPlacement])
 
   // Sync external value -> internal text when not focused/editing
   useEffect(() => {
@@ -159,7 +173,10 @@ export default function DateInput({
       </button>
 
       {open && !disabled && (
-        <div className="absolute z-50 mt-1 w-64 rounded-lg border border-gray-200 bg-white p-3 shadow-lg">
+        <div
+          ref={popupRef}
+          className={`${popupPlacement === 'top' ? 'absolute bottom-full z-50 mb-1' : 'absolute z-50 mt-1'} w-64 rounded-lg border border-gray-200 bg-white p-3 shadow-lg`}
+        >
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"

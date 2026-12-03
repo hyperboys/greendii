@@ -173,10 +173,11 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
       if (source.status === "cancelled") throw new Error("SO ถูกยกเลิกแล้ว");
       const selected = customers.find(item => item.id === source.customerId);
       if (!selected) throw new Error("ลูกค้า SO ปิดใช้งานหรือไม่อยู่ในรายการ");
+      const sourceBranch = selected.branches.find(branch => branch.name === source.customerBranch || branch.code === source.customerBranch);
       setForm(previous => ({
         ...previous, provisionalDeliveryOrderId: source.id, customerId: source.customerId,
-        ...branchDefaults(selected, selected.branches.find(branch => branch.name === source.customerBranch)?.id),
-        customerBranchId: "", customerBranch: source.customerBranch, taxId: selected.taxId || "",
+        ...branchDefaults(selected, sourceBranch?.id),
+        customerBranchId: "", customerBranch: sourceBranch?.code || source.customerBranch, taxId: selected.taxId || "",
         shippingAddress: source.shippingAddress || "", workOrderId: source.workOrderId,
         creditTerm: source.creditTerm, vatConfig: source.vatConfig, discount: source.discount,
         items: source.items.map(item => ({ ...item, unit: item.unit || "", remark: item.remark || "", partNo: item.partNo || "" })),
@@ -272,7 +273,7 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
           }}>
             <option value="">ข้อมูลสาขาบนเอกสาร: {form.customerBranch}</option>{customer?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.code} — {branch.name}</option>)}
           </select></label>
-          <label>ชื่อสาขาบนเอกสาร<input className={control} value={form.customerBranch} onChange={event => setForm(previous => ({ ...previous, customerBranchId: "", customerBranch: event.target.value }))} /></label>
+          <label>รหัสสาขาบนเอกสาร<input className={control} value={form.customerBranch} onChange={event => setForm(previous => ({ ...previous, customerBranchId: "", customerBranch: event.target.value }))} /></label>
           <label>เลขผู้เสียภาษี<input className={control} value={form.taxId} onChange={event => setForm(previous => ({ ...previous, taxId: event.target.value }))} /></label>
           <label>เลข PO ลูกค้า<input className={control} value={form.customerPoNo} onChange={event => setForm(previous => ({ ...previous, customerPoNo: event.target.value }))} /></label>
           <SearchableSelect label="อ้างอิง Work Order (ไม่บังคับ)" value={form.workOrderId || ""} selectedLabel={workOrderLabel}

@@ -164,7 +164,7 @@ test("SO-linked Invoice Drafts allow editing copied fields, customer and saved S
     assert.doesNotMatch(html, /<select disabled=""/);
     assert.match(html, /ไม่เปลี่ยนข้อมูล SO ต้นฉบับ/);
     assert.match(html, /คัดลอกจาก SO \(ไม่บังคับ\)/);
-    assert.match(html, /ชื่อสาขาบนเอกสาร<input/);
+    assert.match(html, /รหัสสาขาบนเอกสาร<input/);
     assert.match(html, /อ้างอิง Work Order \(ไม่บังคับ\)/);
     assert.doesNotMatch(html, /ไม่สามารถเปลี่ยนหลังบันทึก/);
     const beforeClear = currentForm;
@@ -241,7 +241,7 @@ test("Invoice overlay prints data only, omits preprinted labels/payment/signatur
 test("Invoice data-only coordinates follow the reference PDF header, seven item columns and final totals", () => {
   const doc = {
     ...invoices.newInvoice(), ivDate: "2026-11-10", ivNo: "IV-REFERENCE",
-    customerCode: "T027", customerName: "Reference Customer", customerBranch: "สำนักงานใหญ่",
+    customerCode: "T027", customerName: "Reference Customer", customerBranch: "00000",
     taxId: "1234567890123", address: "Address line one\nAddress line two", customerPoNo: "PO-REFERENCE",
     responsibleSaleName: "Salesperson", creditTerm: 30, dueDate: "2026-12-10",
     subTotal: 54500, vat: 3815, netAmount: 58315,
@@ -253,7 +253,7 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
   const html = renderToStaticMarkup(React.createElement(invoicePrint.InvoiceDocument, { document: doc }));
   for (const [left, top, value] of [
     ["27.5", "24.5", "T027"], ["27.5", "30", "Reference Customer"],
-    ["53", "24.5", "TAX ID: 1234567890123"], ["93", "24.5", "สาขา สำนักงานใหญ่"],
+    ["53", "24.5", "TAX ID: 1234567890123"], ["93", "24.5", "สาขา 00000"],
     ["29.5", "48", "PO-REFERENCE"], ["153", "24.5", "10/11/2569"],
     ["153", "30", "IV-REFERENCE"], ["153", "35.5", "Salesperson"],
     ["153", "41", "30　วัน"], ["153", "46.5", "10/12/2569"],

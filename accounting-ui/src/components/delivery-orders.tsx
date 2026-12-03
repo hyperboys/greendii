@@ -224,7 +224,7 @@ export function DeliveryOrders({ mode = "list", recordId }: { mode?: "list" | "n
                   <option value="">ข้อมูลสาขาบนเอกสาร</option>
                   {selectedCustomer?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.code} — {branch.name}</option>)}
                 </select></label>
-                <label className="mt-2 block">ชื่อสาขาบนเอกสาร<input className={control} value={form.customerBranch} readOnly={Boolean(form.customerBranchId)} onChange={event => setForm(previous => ({ ...previous, customerBranch: event.target.value }))} /></label>
+                <label className="mt-2 block">รหัสสาขาบนเอกสาร<input className={control} value={form.customerBranch} readOnly={Boolean(form.customerBranchId)} onChange={event => setForm(previous => ({ ...previous, customerBranch: event.target.value }))} /></label>
               </div>
               <label>ผู้รับสินค้า<input className={control} value={form.receiver} onChange={event => setForm(previous => ({ ...previous, receiver: event.target.value }))} /></label>
               <label>โทรศัพท์ลูกค้า<input className={control} value={form.customerTel} onChange={event => setForm(previous => ({ ...previous, customerTel: event.target.value }))} /></label>

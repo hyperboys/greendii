@@ -134,6 +134,11 @@
   margin: 6mm 6mm 10mm;
 }
 
+@page commission-landscape {
+  size: A4 landscape;
+  margin: 6mm;
+}
+
 @media print {
   html,
   body {
@@ -478,5 +483,254 @@
     padding: 0 !important;
     overflow: visible !important;
     background: #fff !important;
+  }
+}
+
+.commission-print {
+  page: commission-landscape;
+  color: #000;
+  font-family: var(--font-body), Arial, sans-serif;
+  font-size: 8pt;
+}
+
+.commission-print-page {
+  box-sizing: border-box;
+  min-height: 198mm;
+  width: 100%;
+  padding: 1mm;
+}
+
+.commission-cover-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.commission-cover-title {
+  margin: 0 0 2mm;
+  text-align: center;
+  font-size: 11pt;
+  font-weight: 700;
+}
+
+.commission-cover-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2mm;
+  font-size: 7.5pt;
+}
+
+.commission-cover-table,
+.commission-form-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.commission-cover-table th,
+.commission-cover-table td,
+.commission-form-table th,
+.commission-form-table td {
+  border: 0.25mm solid #222;
+  padding: 1mm;
+  vertical-align: middle;
+}
+
+.commission-cover-table th,
+.commission-form-table th {
+  background: #e8f4dc;
+  text-align: center;
+  font-weight: 700;
+}
+
+.commission-cover-table td {
+  height: 5.3mm;
+  overflow-wrap: anywhere;
+}
+
+.commission-cover-no { width: 4%; }
+.commission-cover-description { width: 20%; }
+.commission-cover-customer { width: 11%; }
+.commission-cover-project { width: 12%; }
+.commission-cover-wo { width: 9%; }
+.commission-cover-amount { width: 9%; }
+.commission-cover-remark { width: 8%; }
+
+.commission-center { text-align: center; }
+.commission-number { text-align: right; white-space: nowrap; }
+
+.commission-cover-total td {
+  border-left: 0;
+  border-right: 0;
+  font-weight: 700;
+}
+
+.commission-cover-bottom {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4mm 8mm 2mm;
+}
+
+.commission-payment-summary {
+  display: grid;
+  gap: 1.5mm;
+}
+
+.commission-note { margin-top: 2mm; }
+
+.commission-signatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 25mm;
+  text-align: center;
+}
+
+.commission-signatures > div {
+  display: grid;
+  justify-items: center;
+  gap: 1mm;
+}
+
+.commission-signature-line {
+  width: 58mm;
+  margin-bottom: 2mm;
+  border-bottom: 0.25mm dotted #222;
+}
+
+.commission-form-heading {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 5mm;
+  align-items: start;
+  margin-bottom: 2mm;
+}
+
+.commission-form-title {
+  padding: 2mm;
+  border: 0.4mm solid #355ca8;
+  background: linear-gradient(90deg, #f8cc85, #f3e7ad);
+  text-align: center;
+  font-size: 12pt;
+  font-weight: 700;
+}
+
+.commission-form-approvers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 0.25mm solid #222;
+  text-align: center;
+}
+
+.commission-form-approvers > div {
+  display: grid;
+  min-height: 9mm;
+  border-right: 0.25mm solid #222;
+}
+
+.commission-form-approvers > div:last-child { border-right: 0; }
+.commission-form-approvers strong { background: #fff4a8; }
+.commission-form-approvers span { background: #c9f5d2; }
+
+.commission-form-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 20mm;
+  margin-bottom: 2mm;
+}
+
+.commission-form-meta > div:not(.commission-form-minimum) {
+  display: grid;
+  grid-template-columns: 34mm 1fr;
+  min-height: 5mm;
+  border: 0.2mm solid #222;
+}
+
+.commission-form-meta > div > strong {
+  padding: 0.5mm 1mm;
+  background: #c9f5d2;
+}
+
+.commission-form-meta > div > span {
+  padding: 0.5mm 1mm;
+}
+
+.commission-form-minimum {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  padding: 1mm 2mm;
+  background: #fff4a8;
+  font-weight: 700;
+}
+
+.commission-form-table th { background: #b7ebbd; }
+.commission-form-table td { height: 9mm; }
+.commission-form-no { width: 6%; }
+.commission-form-description { width: 48%; }
+.commission-form-quantity { width: 10%; }
+.commission-form-unit { width: 10%; }
+.commission-form-price { width: 13%; }
+
+.commission-form-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 24mm;
+  border: 0.25mm solid #222;
+}
+
+.commission-form-note {
+  padding: 2mm;
+  border-right: 0.25mm solid #222;
+  white-space: pre-wrap;
+}
+
+.commission-form-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.commission-form-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+  padding: 1mm 2mm;
+  border-bottom: 0.2mm solid #ccc;
+}
+
+@media print {
+  .print-sheet.commission-print {
+    display: block !important;
+    position: static !important;
+    transform: none !important;
+    min-height: auto !important;
+    height: auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .commission-print-page {
+    height: 198mm !important;
+    min-height: 198mm !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  .commission-print-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  .commission-cover-table thead,
+  .commission-form-table thead {
+    display: table-header-group;
+  }
+
+  .commission-cover-table tr,
+  .commission-form-table tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
 }

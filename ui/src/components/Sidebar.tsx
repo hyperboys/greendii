@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/auth'
 import { type UserRole, ROLE_LABELS } from '@/types'
 import {
   BadgeCheck,
+  BadgeDollarSign,
   Boxes,
   ChartColumn,
   ChevronLeft,
@@ -33,7 +34,7 @@ import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { useSettingsStore } from '@/store/settings'
 import { hasRole } from '@/lib/roleAliases'
-import { PrTypesAPI } from '@/lib/api'
+import { CommissionsAPI, PrTypesAPI } from '@/lib/api'
 import toast from 'react-hot-toast'
 
 interface NavItem {
@@ -48,6 +49,7 @@ const NAV: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', menuKey: 'dashboard', icon: LayoutDashboard },
   { href: '/quotations', label: 'Quotation', menuKey: 'quotations', icon: FileText },
   { href: '/workorders', label: 'Work Order', menuKey: 'workorders', icon: Wrench },
+  { href: '/commissions', label: 'Commission', menuKey: 'commissions', icon: BadgeDollarSign },
   { href: '/workorders/email', label: 'Send email work orders', menuKey: 'workorder-email', roles: ['admin', 'sales', 'sale_mgr', 'admin_mgr', 'project_mgr', 'director'], icon: Mail },
   { href: '/handovers', label: 'Handover', menuKey: 'handovers', icon: Handshake },
   { href: '/pr', label: 'Purchase Request', menuKey: 'pr', icon: ShoppingCart },
@@ -78,6 +80,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
   const { menuAccessConfig, canViewMenuByPermission } = useSettingsStore()
   const [collapsed, setCollapsed] = useState(false)
   const [prViewerId, setPrViewerId] = useState<string | null>(null)
+  const [commissionApproverId, setCommissionApproverId] = useState<string | null>(null)
 
   useEffect(() => {
     setPrViewerId(null)
@@ -88,6 +91,16 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
         if (!cancelled && types.some(type => type.viewerIds?.includes(user.id))) setPrViewerId(user.id)
       })
       .catch(() => { if (!cancelled) toast.error('โหลดสิทธิ์ดู PR ไม่สำเร็จ') })
+    return () => { cancelled = true }
+  }, [user?.id, pathname])
+
+  useEffect(() => {
+    setCommissionApproverId(null)
+    if (!user?.id) return
+    let cancelled = false
+    CommissionsAPI.pending()
+      .then(requests => { if (!cancelled && requests.length) setCommissionApproverId(user.id) })
+      .catch(() => { if (!cancelled) toast.error('โหลดรายการ Commission รออนุมัติไม่สำเร็จ') })
     return () => { cancelled = true }
   }, [user?.id, pathname])
 
@@ -122,6 +135,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
   const canSeeMenu = (menuKey: string, fallbackRoles?: UserRole[]) => {
     if (!user) return false
     if (menuKey === 'pr' && prViewerId === user.id) return true
+    if (menuKey === 'commissions' && commissionApproverId === user.id) return true
     const configRoles = menuAccessConfig[menuKey]
     const roles = configRoles ?? fallbackRoles
     const allowedByRole = !roles || hasRole(user.role, roles)

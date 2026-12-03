@@ -21,6 +21,8 @@ test('Running Number - Pattern Metadata & Date Formatting', () => {
   assert.equal(DOC_PATTERNS.pv.prefix, 'PV');
   assert.equal(DOC_PATTERNS.pv.padLen, 4);
   assert.equal(DOC_PATTERNS.cq.prefix, 'CQ');
+  assert.equal(DOC_PATTERNS.cr.prefix, 'CR');
+  assert.equal(DOC_PATTERNS.cr.padLen, 5);
 });
 
 test('Invoice numbers use Buddhist year while other running numbers retain Gregorian year', async () => {

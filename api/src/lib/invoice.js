@@ -63,11 +63,14 @@ async function invoiceData(tx, body, previous = null) {
     };
   }
   const customer = await tx.accountCustomer.findUnique({ where: { id: input.customerId }, include: CUSTOMER_INCLUDE });
+  const selectedBranch = customer?.branches?.find(branch => branch.id === input.customerBranchId)
+    || customer?.branches?.find(branch => branch.name === input.customerBranch || branch.code === input.customerBranch);
   const defaults = invoiceCustomerDefaults(customer, {
     ...input, customerBranch: undefined,
-    customerBranchId: input.customerBranchId || customer?.branches?.find(branch => branch.name === input.customerBranch)?.id,
+    customerBranchId: input.customerBranchId || selectedBranch?.id,
   });
-  const data = await deliveryOrderData(tx, { ...defaults, ...input, docDate: body.ivDate,
+  const customerBranch = selectedBranch ? defaults.customerBranch : input.customerBranch || defaults.customerBranch;
+  const data = await deliveryOrderData(tx, { ...defaults, ...input, customerBranch, docDate: body.ivDate,
     items: Array.isArray(input.items) ? input.items.map(item => ({ ...item, discount: item?.discount ?? item?.lineDiscount ?? 0 })) : input.items });
   const dueDate = new Date(data.docDate);
   dueDate.setUTCDate(dueDate.getUTCDate() + data.creditTerm);

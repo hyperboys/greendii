@@ -22,7 +22,7 @@ test('SO HTTP lifecycle validates Drafts, preserves lines, guards linked invoice
   let state = { documents: [], audits: [], invoices: [] };
   let sequence = 0;
   let failAudit = false;
-  const customer = { id: 'customer', name: 'Customer', active: true, creditTerm: 30, vatConfig: 'VAT7%', tel: '111', fax: '222', branches: [{ id: 'branch', name: 'Branch', addresses: [] }] };
+  const customer = { id: 'customer', name: 'Customer', active: true, creditTerm: 30, vatConfig: 'VAT7%', tel: '111', fax: '222', branches: [{ id: 'branch', code: '00001', name: 'Branch', addresses: [] }] };
   const include = doc => doc && structuredClone({ ...doc, customer, workOrder: null });
   const prisma = {
     $queryRaw: async () => [],
@@ -121,6 +121,7 @@ test('SO HTTP lifecycle validates Drafts, preserves lines, guards linked invoice
   let doc = await created.json();
   assert.equal(doc.docDate.slice(0, 10), payload.docDate);
   assert.equal(doc.status, 'draft');
+  assert.equal(doc.customerBranch, '00001');
   assert.equal(doc.items.length, 2);
   assert.equal(doc.items[0].productId, 'product');
   assert.equal(doc.creditTerm, 30);

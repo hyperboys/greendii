@@ -321,8 +321,8 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   assert.equal(futureDated.status, 201);
   assert.equal(futureDated.data.ivDate.slice(0, 10), '2026-11-02');
   customer.branches.push(
-    { id: 'hq', name: 'Head office', addresses: [{ kind: 'billing', address: 'HQ billing' }] },
-    { id: 'main', name: 'Main', addresses: [{ kind: 'billing', address: 'Source branch billing' }] },
+    { id: 'hq', code: '00000', name: 'Head office', addresses: [{ kind: 'billing', address: 'HQ billing' }] },
+    { id: 'main', code: '00001', name: 'Main', addresses: [{ kind: 'billing', address: 'Source branch billing' }] },
   );
   const fromSource = { ...payload, provisionalDeliveryOrderId: 'so' };
   for (const patch of [
@@ -337,7 +337,7 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   assert.equal(linked.netAmount, 69.55);
   assert.equal(linked.items.length, 2);
   assert.equal(linked.items[0].desc, 'Source line');
-  assert.equal(linked.customerBranch, 'Main');
+  assert.equal(linked.customerBranch, '00001');
   assert.equal(linked.address, 'Source branch billing');
   assert.equal((await request('/invoices', 'POST', { ...fromSource, customerId: 'foreign' })).status, 409);
   assert.equal((await request('/invoices/sources')).data.some(row => row.id === 'so'), false);
@@ -393,7 +393,7 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   linked = editedResponse.data;
   assert.equal(linked.workOrderId, null);
   for (const [field, expected] of Object.entries({
-    customerBranch: 'Head office', address: 'Edited billing', shippingAddress: 'Edited shipping', taxId: '456',
+    customerBranch: '00000', address: 'Edited billing', shippingAddress: 'Edited shipping', taxId: '456',
     creditTerm: 15, vatConfig: 'NO_VAT', discount: 2, customerPoNo: 'PO-EDIT', remark: 'Invoice only',
     subTotal: 100.5, vat: 0, netAmount: 98.5, outstandingAmount: 0, provisionalDeliveryOrderId: 'so',
   })) assert.equal(linked[field], expected, field);

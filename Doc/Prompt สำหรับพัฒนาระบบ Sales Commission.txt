@@ -1,0 +1,774 @@
+คุณเป็น Senior Full-Stack Developer และ System Analyst
+
+ให้พัฒนาฟังก์ชัน Sales Commission Request โดยเป็นการพัฒนาต่อยอดจากระบบ Sale, Work Order และ Approval Workflow เดิม ห้ามสร้างระบบใหม่แยกออกมา หากระบบเดิมมี Component, Service, Repository, Permission, Running Number, Attachment, Notification, Approval และ Audit Log อยู่แล้ว ให้ Reuse โครงสร้างเดิมให้มากที่สุด
+
+เป้าหมายของระบบ
+1. ให้ Sale สามารถเบิกค่าคอมมิชชันจาก Work Order ที่รับเงินจากลูกค้าแล้ว
+2. หนึ่งใบเบิกสามารถเลือกได้มากกว่า 1 Work
+3. ระบบคำนวณค่าคอมมิชชันโดยอัตโนมัติ
+4. ป้องกันการนำ Work เดิมมาเบิกซ้ำหรือเบิกเกินสิทธิ์
+5. ส่งอนุมัติตามลำดับ Sale → Marketing → Managing Director
+6. สามารถติดตามสถานะเอกสารและตรวจสอบประวัติย้อนหลังได้
+
+==================================================
+1. ตรวจสอบระบบเดิมก่อนพัฒนา
+==================================================
+
+ก่อนเขียนโปรแกรม ให้ตรวจสอบโครงสร้างระบบเดิมดังต่อไปนี้
+
+- Technology Stack และ Coding Convention
+- Work Order Module
+- User, Role และ Permission
+- Approval Workflow เดิม
+- Pending Approval Queue
+- Running Number
+- File Attachment
+- Notification
+- Audit Log
+- Export PDF หรือ Print Form
+- Database Naming Convention
+- Transaction Management
+- Error Handling
+- API Response Format
+- Frontend Component และ Layout มาตรฐาน
+
+ห้ามสร้าง Table, Component หรือ Service ซ้ำกับของเดิม หากสามารถ Extend หรือ Reuse ได้
+
+ก่อนแก้ไข Code ให้สรุป:
+1. Existing Components ที่สามารถ Reuse ได้
+2. Files หรือ Modules ที่ต้องแก้ไข
+3. Database Objects ที่ต้องเพิ่มหรือเปลี่ยน
+4. API ที่ต้องเพิ่มหรือแก้ไข
+5. ผลกระทบต่อระบบเดิม
+6. Migration และ Rollback Plan
+
+==================================================
+2. Business Flow
+==================================================
+
+Flow การทำงานหลัก:
+
+Work Order
+→ ตั้งค่า Commission Eligible
+→ Accounting/Authorized User ยืนยันรับเงิน
+→ Work พร้อมให้ Sale เลือกเบิก
+→ Sale สร้าง Commission Request
+→ เลือกได้ 1 หรือหลาย Work
+→ ระบบคำนวณค่าคอม
+→ Sale Submit คำขอ
+→ ระบบ Reserve สิทธิ์ของ Work
+→ Marketing ตรวจสอบและอนุมัติ
+→ Managing Director อนุมัติขั้นสุดท้าย
+→ เอกสาร Approved
+→ Accounting บันทึกการจ่าย
+→ เอกสาร Paid
+
+Approval Flow:
+
+Sale เป็นผู้จัดทำและ Submit
+→ Marketing Approve / Return / Reject
+→ Managing Director Approve / Return / Reject
+→ Approved
+
+Sale ไม่ใช่ผู้อนุมัติ แต่เป็นผู้สร้างและส่งคำขอเข้าสู่ Approval Flow
+
+==================================================
+3. เงื่อนไข Work ที่สามารถเบิกได้
+==================================================
+
+Work Order ต้องผ่านเงื่อนไขทั้งหมดดังต่อไปนี้:
+
+- Work Status ต้องเป็น Active
+- Work ต้องไม่ถูก Cancel
+- ต้องเป็น Revision ล่าสุดที่ใช้งานจริง
+- Commission Eligible = Yes
+- ต้องระบุ Sale ผู้รับค่าคอม
+- ต้องมี PO Amount
+- ต้องมี MIN Amount
+- Payment Received = Yes
+- ต้องมี Received Date
+- ต้องมี Received Amount
+- ต้องมี Payment Reference
+- PO Amount ต้องมากกว่า MIN Amount
+- Remaining Commission ต้องมากกว่า 0
+- Work ต้องไม่ถูก Reserve อยู่ใน Commission Request อื่น
+- Work ต้องไม่เคยถูกเบิกหรือจ่ายครบแล้ว
+
+Sale ต้องเห็นเฉพาะ Work ที่ Sale เป็นผู้รับสิทธิ์ เว้นแต่ User มี Permission สำหรับดูรายการทั้งหมด
+
+==================================================
+4. สูตรคำนวณ
+==================================================
+
+ใช้สูตร:
+
+Commission Base = MAX(PO Amount - MIN Amount, 0)
+
+Sale Commission =
+Commission Base × Commission Rate
+
+ค่าเริ่มต้น:
+
+Commission Rate = 33%
+
+ตัวอย่าง:
+
+PO Amount = 1,300,000.00
+MIN Amount = 1,102,500.00
+
+Commission Base =
+1,300,000.00 - 1,102,500.00
+= 197,500.00
+
+Sale Commission =
+197,500.00 × 33%
+= 65,175.00
+
+ให้ใช้ Decimal สำหรับการคำนวณ ห้ามใช้ Float หรือ Double
+
+แนะนำ Decimal Precision:
+
+- จำนวนเงิน: DECIMAL(18,2)
+- อัตราค่าคอม: DECIMAL(9,6)
+
+กำหนดกติกาการปัดเศษเป็น 2 ตำแหน่งแบบ HALF_UP หรือใช้มาตรฐานเดียวกับระบบเดิม
+
+หาก PO Amount น้อยกว่าหรือเท่ากับ MIN Amount:
+- Commission Amount = 0
+- Work ต้องไม่สามารถเลือกสำหรับการเบิกได้
+
+==================================================
+5. การคำนวณสิทธิ์คงเหลือ
+==================================================
+
+คำนวณยอดสิทธิ์ทั้งหมด:
+
+Commission Entitlement =
+MAX(PO Amount - MIN Amount, 0) × Commission Rate
+
+คำนวณยอดคงเหลือ:
+
+Remaining Commission =
+Commission Entitlement
+- Reserved Amount
+- Approved Amount
+- Paid Amount
+
+เงื่อนไข:
+
+Claimed Amount + Reserved Amount + Approved Amount + Paid Amount
+ต้องไม่เกิน Commission Entitlement
+
+เมื่อ Submit ให้ Reserve สิทธิ์ทันที
+
+เมื่อ Reject หรือ Cancel ก่อนจ่าย ให้ Release สิทธิ์
+
+เมื่อ Return ให้รองรับ Configuration ว่าจะ:
+- คง Reserve ไว้
+หรือ
+- Release สิทธิ์ทันที
+
+ค่าเริ่มต้นให้คง Reserve ไว้ระหว่าง Returned เพื่อไม่ให้ Work ถูกนำไปสร้างคำขอซ้ำ
+
+==================================================
+6. ข้อมูลที่ต้องเพิ่มใน Work Order
+==================================================
+
+เพิ่มหรือเชื่อมข้อมูลต่อไปนี้:
+
+- commission_eligible
+- commission_sale_user_id
+- po_amount
+- min_amount
+- payment_received
+- payment_received_date
+- payment_received_amount
+- payment_reference
+- payment_confirmed_by
+- payment_confirmed_at
+- commission_rate
+- commission_entitlement
+- commission_reserved_amount
+- commission_approved_amount
+- commission_paid_amount
+
+หากระบบเดิมมีข้อมูล PO หรือ Payment อยู่แล้ว ให้ Reference ข้อมูลเดิมแทนการสร้างข้อมูลซ้ำ
+
+Commission Rate ควรมาจาก System Configuration และเก็บ Snapshot ในรายการเบิกเมื่อ Submit
+
+==================================================
+7. โครงสร้าง Commission Request
+==================================================
+
+ออกแบบเป็น Header และ Detail
+
+Commission Request Header:
+
+- id
+- request_no
+- request_date
+- sale_user_id
+- total_work
+- total_commission_amount
+- status
+- current_approval_step
+- submitted_by
+- submitted_at
+- approved_at
+- paid_at
+- created_by
+- created_at
+- updated_by
+- updated_at
+- row_version
+
+Commission Request Detail:
+
+- id
+- commission_request_id
+- work_id
+- work_no
+- customer_id
+- customer_name_snapshot
+- project_name_snapshot
+- po_amount_snapshot
+- min_amount_snapshot
+- commission_base_snapshot
+- commission_rate_snapshot
+- commission_amount
+- paid_amount
+- line_status
+- created_at
+- updated_at
+
+ต้องเก็บ Snapshot ของข้อมูลสำคัญ เพื่อป้องกันเอกสารเดิมเปลี่ยนเมื่อ Work ถูกแก้ไขภายหลัง
+
+==================================================
+8. สถานะเอกสาร
+==================================================
+
+รองรับสถานะ:
+
+DRAFT
+- Sale กำลังจัดทำ
+- ยังไม่ Reserve สิทธิ์
+
+SUBMITTED
+- Sale ส่งคำขอแล้ว
+- ระบบ Reserve สิทธิ์
+
+IN_REVIEW
+- Marketing หรือ Managing Director กำลังพิจารณา
+- คง Reserve สิทธิ์
+
+RETURNED
+- ส่งกลับให้ Sale แก้ไข
+- ต้องระบุ Comment
+
+REJECTED
+- ไม่อนุมัติ
+- Release สิทธิ์ทั้งหมด
+
+APPROVED
+- Managing Director อนุมัติแล้ว
+- Lock รายการ Work ยอดเงิน และสูตรคำนวณ
+
+PAYABLE
+- รายการพร้อมจ่าย
+- Accounting กำลังดำเนินการ
+
+PAID
+- จ่ายค่าคอมแล้ว
+- ตัดสิทธิ์อย่างถาวร
+
+CANCELLED
+- ยกเลิกก่อนจ่าย
+- Release สิทธิ์
+
+ADJUSTED
+- มีรายการปรับปรุงหลังจ่าย
+- ห้ามแก้ไขรายการ PAID เดิมโดยตรง
+
+State Transition ที่อนุญาต:
+
+DRAFT → SUBMITTED
+DRAFT → CANCELLED
+
+SUBMITTED → IN_REVIEW
+SUBMITTED → CANCELLED ตามสิทธิ์
+
+IN_REVIEW → RETURNED
+IN_REVIEW → REJECTED
+IN_REVIEW → APPROVED
+
+RETURNED → SUBMITTED
+RETURNED → CANCELLED
+
+APPROVED → PAYABLE
+APPROVED → CANCELLED เฉพาะผู้มีสิทธิ์และยังไม่จ่าย
+
+PAYABLE → PAID
+
+PAID → ADJUSTED ผ่านเอกสาร Adjustment เท่านั้น
+
+ห้ามเปลี่ยนสถานะข้ามขั้นโดยตรง
+
+==================================================
+9. Approval Workflow
+==================================================
+
+กำหนด Workflow ดังนี้:
+
+Applicant:
+- Sale
+
+Approval Step 1:
+- Marketing
+
+Approval Step 2:
+- Managing Director
+
+Final Approved:
+- เมื่อ Managing Director อนุมัติ
+
+แต่ละขั้นต้องรองรับ:
+
+- Approve
+- Return
+- Reject
+- Comment
+- Action By
+- Action Date Time
+- Previous Status
+- New Status
+
+เงื่อนไข:
+
+- ผู้สร้างเอกสารห้ามอนุมัติเอกสารของตนเอง
+- Marketing อนุมัติได้เฉพาะ Step ของ Marketing
+- Managing Director อนุมัติได้เมื่อ Marketing อนุมัติแล้ว
+- หาก Marketing Reject ให้จบ Flow และ Release สิทธิ์
+- หาก Managing Director Reject ให้จบ Flow และ Release สิทธิ์
+- หาก Return ให้ส่งกลับไปยัง Sale
+- Sale แก้ไขแล้ว Submit ใหม่ โดยเริ่ม Approval ที่ Marketing
+- ทุก Action ต้องเก็บ Audit Log
+- Approval ต้องทำ Server-side validation ห้ามตรวจเฉพาะ Frontend
+
+หากระบบเดิมมี Configurable Approval Flow ให้เพิ่ม Document Type = COMMISSION และตั้งค่าเริ่มต้นเป็น:
+
+1. MARKETING
+2. MANAGING_DIRECTOR
+
+==================================================
+10. หน้าจอที่ต้องพัฒนา
+==================================================
+
+10.1 Work Order Detail
+
+เพิ่ม Section “Commission Information”:
+
+- Commission Eligible
+- Sale ผู้รับสิทธิ์
+- PO Amount
+- MIN Amount
+- Commission Rate
+- Estimated Commission
+- Payment Received
+- Received Date
+- Received Amount
+- Payment Reference
+- Payment Confirmation
+- Commission Claimed
+- Commission Reserved
+- Commission Paid
+- Commission Remaining
+
+10.2 Commission Eligible Work List
+
+แสดง:
+
+- Work No.
+- Customer
+- Project
+- PO Amount
+- MIN Amount
+- Commission Base
+- Commission Rate
+- Commission Amount
+- Reserved Amount
+- Paid Amount
+- Remaining Amount
+- Payment Received Date
+
+รองรับ:
+
+- Search
+- Filter
+- Sort
+- Pagination
+- Multiple Selection
+- เลือกทั้งหมดเฉพาะหน้าปัจจุบัน
+- Validation ก่อนเพิ่มเข้าใบเบิก
+
+10.3 Commission Request Form
+
+รองรับ:
+
+- Add Work
+- Remove Work
+- เลือกหลาย Work
+- คำนวณยอดรวมแบบอัตโนมัติ
+- แนบเอกสาร
+- Save Draft
+- Submit
+- Cancel
+- แสดง Validation Message ที่เข้าใจง่าย
+
+10.4 Commission Request Detail
+
+แสดง:
+
+- Request No.
+- Sale
+- Request Date
+- รายละเอียด Work ทั้งหมด
+- PO, MIN, Base, Rate และ Commission
+- Total Commission
+- Attachment
+- Approval Timeline
+- Comment
+- Current Status
+- Print หรือ Export PDF
+
+10.5 Pending Approval
+
+เพิ่ม Commission Request ใน Approval Queue เดิม
+
+Marketing เห็นรายการที่รอ Marketing อนุมัติ
+
+Managing Director เห็นรายการที่ Marketing อนุมัติแล้วและรออนุมัติขั้นสุดท้าย
+
+10.6 Commission Payment
+
+รองรับ:
+
+- Payment Date
+- Payment Amount
+- Payment Reference
+- Payment Method
+- Payment Attachment
+- Paid By
+- Paid At
+
+==================================================
+11. การป้องกันการเบิกซ้ำ
+==================================================
+
+ตอน Submit ต้องทำภายใน Database Transaction
+
+ขั้นตอน:
+
+1. Lock Work หรือ Commission Entitlement Record
+2. Query ยอด Entitlement ล่าสุด
+3. Query ยอด Reserved, Approved และ Paid ล่าสุด
+4. คำนวณ Remaining Commission ใหม่
+5. ตรวจว่า Commission Amount ไม่เกิน Remaining Commission
+6. Insert/Update Reservation
+7. Update Request Status
+8. Create Approval Instance
+9. Commit Transaction
+
+หากมีผู้ใช้สองคน Submit Work เดียวกันพร้อมกัน ต้องมีเพียงรายการเดียวที่สำเร็จ
+
+ใช้วิธีที่เหมาะกับ Database เดิม เช่น:
+
+- SELECT ... FOR UPDATE
+- Pessimistic Lock
+- Optimistic Lock ด้วย row_version
+- Unique Constraint
+- Transaction Isolation ที่เหมาะสม
+
+ห้ามใช้การตรวจสอบเฉพาะ Frontend
+
+==================================================
+12. Permission
+==================================================
+
+กำหนด Permission อย่างน้อย:
+
+- COMMISSION_VIEW
+- COMMISSION_CREATE
+- COMMISSION_EDIT_DRAFT
+- COMMISSION_SUBMIT
+- COMMISSION_MARKETING_APPROVE
+- COMMISSION_MD_APPROVE
+- COMMISSION_CANCEL
+- COMMISSION_PAYMENT
+- COMMISSION_CONFIG
+- COMMISSION_REPORT
+- COMMISSION_VIEW_ALL
+
+Sale:
+- สร้างและดูคำขอของตนเอง
+- แก้ไขได้เฉพาะ DRAFT และ RETURNED
+- Submit และ Cancel ตามเงื่อนไข
+
+Marketing:
+- ดูรายการที่รอ Marketing
+- Approve, Return และ Reject
+
+Managing Director:
+- ดูรายการที่ผ่าน Marketing
+- Final Approve, Return และ Reject
+
+Accounting:
+- ยืนยันการรับเงิน
+- บันทึกการจ่าย
+- ดูรายการ Approved และ Payable
+
+==================================================
+13. Validation และ Error Message
+==================================================
+
+สร้าง Validation Message ที่ผู้ใช้เข้าใจได้ เช่น:
+
+- “Work นี้ยังไม่ได้เปิดสิทธิ์การเบิกค่าคอมมิชชัน”
+- “Work นี้ยังไม่ได้รับการยืนยันการรับเงิน”
+- “ยอด PO ต้องมากกว่าค่า MIN”
+- “Work นี้ถูกเลือกในใบเบิกเลขที่ {request_no} แล้ว”
+- “ยอดค่าคอมคงเหลือไม่เพียงพอ”
+- “ข้อมูล Work มีการเปลี่ยนแปลง กรุณา Refresh และตรวจสอบอีกครั้ง”
+- “ผู้ยื่นคำขอไม่สามารถอนุมัติรายการของตนเองได้”
+- “Marketing ต้องอนุมัติก่อนส่งให้ Managing Director”
+- “ไม่สามารถแก้ไขรายการที่จ่ายแล้วได้ กรุณาสร้าง Adjustment”
+
+==================================================
+14. Audit Log
+==================================================
+
+เก็บประวัติอย่างน้อย:
+
+- การเปิดหรือปิด Commission Eligible
+- การเปลี่ยน Sale ผู้รับสิทธิ์
+- การเปลี่ยน PO
+- การเปลี่ยน MIN
+- การเปลี่ยน Commission Rate
+- การยืนยันรับเงิน
+- การสร้างคำขอ
+- การเพิ่มหรือลบ Work
+- การ Submit
+- การ Approve
+- การ Return
+- การ Reject
+- การ Cancel
+- การบันทึกการจ่าย
+- การสร้าง Adjustment
+
+Audit Log ต้องเก็บ:
+
+- Entity Type
+- Entity ID
+- Action
+- Old Value
+- New Value
+- Action By
+- Action At
+- Comment
+- IP Address หรือ Request ID หากระบบเดิมรองรับ
+
+==================================================
+15. แบบฟอร์มและรายงาน
+==================================================
+
+Commission Request Form ต้องแสดง:
+
+- Request No.
+- Request Date
+- Sale
+- Customer
+- Project
+- Work No.
+- PO Amount
+- MIN Amount
+- Commission Base
+- Commission Rate
+- Commission Amount
+- Total Commission
+- Approval History
+- ผู้อนุมัติ Marketing
+- ผู้อนุมัติ Managing Director
+
+รายงานขั้นต่ำ:
+
+1. Work พร้อมเบิก
+2. Commission ระหว่างอนุมัติ
+3. Commission Approved
+4. Commission Paid
+5. Commission Summary รายเดือน
+6. Commission Summary ราย Sale
+7. Commission Remaining ต่อ Work
+
+รองรับ Export Excel หรือ PDF โดยใช้ Utility เดิมของระบบ
+
+==================================================
+16. Acceptance Criteria
+==================================================
+
+AC-01:
+Sale เห็นเฉพาะ Work ที่เปิด Commission Eligible รับเงินแล้ว และมีสิทธิ์คงเหลือ
+
+AC-02:
+หนึ่ง Commission Request สามารถเลือกได้มากกว่า 1 Work
+
+AC-03:
+ตัวอย่าง PO 1,300,000 และ MIN 1,102,500 ต้องคำนวณค่าคอมได้ 65,175 บาท
+
+AC-04:
+ระบบต้องไม่อนุญาตให้เบิก Work ที่ PO ≤ MIN
+
+AC-05:
+ระบบต้องป้องกัน Work เดียวกันถูก Submit พร้อมกันจากผู้ใช้สองคน
+
+AC-06:
+เมื่อ Sale Submit สถานะต้องเปลี่ยนเป็น SUBMITTED/IN_REVIEW และส่งให้ Marketing
+
+AC-07:
+Managing Director ต้องไม่สามารถอนุมัติก่อน Marketing
+
+AC-08:
+เมื่อ Marketing หรือ Managing Director Return เอกสารต้องกลับให้ Sale แก้ไขพร้อม Comment
+
+AC-09:
+เมื่อ Reject หรือ Cancel ระบบต้องคืน Reserved Amount
+
+AC-10:
+เมื่อ Managing Director อนุมัติ สถานะต้องเป็น APPROVED และล็อกข้อมูลทั้งหมด
+
+AC-11:
+เมื่อบันทึกการจ่าย สถานะต้องเป็น PAID และ Work ต้องไม่สามารถเบิกซ้ำได้
+
+AC-12:
+ผู้ยื่นคำขอต้องไม่สามารถอนุมัติเอกสารของตนเอง
+
+AC-13:
+แบบฟอร์ม PDF ต้องแสดงยอดรวมเท่ากับผลรวม Detail ทุกรายการ
+
+AC-14:
+ทุกการเปลี่ยนสถานะต้องมี Audit Log
+
+AC-15:
+การเปลี่ยนแปลงต้องไม่กระทบ Approval Flow และเอกสารประเภทเดิม
+
+==================================================
+17. Test Cases ขั้นต่ำ
+==================================================
+
+จัดทำ Unit Test และ Integration Test ครอบคลุม:
+
+1. Work ไม่มี Commission Eligible
+2. Work ยังไม่รับเงิน
+3. PO มากกว่า MIN
+4. PO เท่ากับ MIN
+5. PO น้อยกว่า MIN
+6. เลือก 1 Work
+7. เลือกหลาย Work
+8. Work เดียวถูกเลือกในสอง Draft
+9. Work เดียวถูก Submit พร้อมกัน
+10. Marketing Approve
+11. Marketing Return
+12. Marketing Reject
+13. Managing Director Approve
+14. Managing Director Return
+15. Managing Director Reject
+16. Sale พยายามอนุมัติเอกสารตนเอง
+17. Cancel ก่อนอนุมัติ
+18. Cancel หลังอนุมัติแต่ก่อนจ่าย
+19. บันทึกการจ่ายครบ
+20. พยายามแก้ไขรายการ PAID
+21. Export PDF
+22. ตรวจยอดรวมจากหลาย Work
+23. ตรวจ Decimal และการปัดเศษ
+24. ตรวจ Role และ Permission
+25. Regression Test Approval Flow เดิม
+
+==================================================
+18. ขอบเขตที่ไม่รวม
+==================================================
+
+ไม่ต้องพัฒนาใน Phase นี้:
+
+- Mobile Application
+- Payroll Integration
+- Internet Banking Integration
+- Accounting API Integration
+- LINE Approval
+- Digital Signature
+- การแบ่งค่าคอมหลาย Sale ใน Work เดียว
+- Progressive Commission Rate
+- Multi-currency
+- Automatic Payment Reconciliation
+- Dashboard ขั้นสูง
+- Commission Recovery แบบซับซ้อน
+
+ห้ามเพิ่ม Feature นอกขอบเขตโดยไม่ได้รับการยืนยัน
+
+==================================================
+19. รูปแบบผลลัพธ์ที่ต้องส่งมอบ
+==================================================
+
+ให้ดำเนินการตามลำดับต่อไปนี้:
+
+Phase 1: วิเคราะห์
+- สรุป Architecture เดิม
+- ระบุ Files และ Modules ที่ได้รับผลกระทบ
+- เสนอ Database Design
+- เสนอ API Contract
+- เสนอ UI Components
+- ระบุ Risk และ Compatibility
+
+Phase 2: วางแผน
+- แบ่ง Task เป็น Backend, Frontend, Database และ Testing
+- ระบุ Dependency
+- ระบุ Migration และ Rollback
+- ระบุ Estimated Effort ต่อ Task
+
+Phase 3: พัฒนา
+- เขียน Database Migration
+- เขียน Backend
+- เขียน Frontend
+- เชื่อม Approval Flow
+- เพิ่ม Permission
+- เพิ่ม Audit Log
+- เพิ่ม Print/Export
+- เพิ่ม Automated Test
+
+Phase 4: ตรวจสอบ
+- Run Build
+- Run Unit Test
+- Run Integration Test
+- Run Lint
+- ตรวจ Security
+- ตรวจ Duplicate Claim
+- ตรวจ Regression
+
+ก่อนแก้ไขแต่ละส่วน ให้แสดง:
+- File ที่จะแก้
+- เหตุผลที่แก้
+- ผลกระทบ
+- Code Change
+
+หลังพัฒนา ให้สรุป:
+- Files Changed
+- Database Changes
+- API Added/Changed
+- Configuration Required
+- Test Results
+- Known Limitations
+- Deployment Steps
+- Rollback Steps
+
+ห้ามใช้ Mock Data ใน Production Code
+ห้าม Hardcode User ID หรือ Approver ID
+ห้าม Hardcode 33% ไว้หลายจุด ให้ใช้ Configuration หรือ Policy Service จุดเดียว
+ห้ามแก้ไขข้อมูล PAID โดยตรง
+ห้ามข้าม Authorization และ Server-side Validation

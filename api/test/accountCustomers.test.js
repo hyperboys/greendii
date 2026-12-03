@@ -90,7 +90,7 @@ test('Invoice derives selected branch, addresses, accounting Sale, VAT and zero 
   const defaults = invoiceCustomerDefaults(savedCustomer, {
     customerBranchId: 'b0', billingAddressId: 'a0-0', shippingAddressId: 'a0-1',
   });
-  assert.equal(defaults.customerBranch, 'Head office');
+  assert.equal(defaults.customerBranch, '00000');
   assert.equal(defaults.address, 'Address A');
   assert.equal(defaults.shippingAddress, 'Address B');
   assert.equal(defaults.responsibleSaleId, 's1');
@@ -98,6 +98,7 @@ test('Invoice derives selected branch, addresses, accounting Sale, VAT and zero 
   assert.equal(defaults.creditTerm, 0);
   assert.equal(defaults.vatConfig, 'NO_VAT');
   assert.equal(invoiceCustomerDefaults(savedCustomer, { customerBranch: 'Branch' }).address, 'Address C');
+  assert.equal(invoiceCustomerDefaults(savedCustomer, { customerBranch: '00001' }).customerBranch, '00001');
   assert.equal(invoiceCustomerDefaults(savedCustomer, { address: 'Legacy override' }).address, 'Legacy override');
   assert.throws(() => invoiceCustomerDefaults(savedCustomer, { customerBranch: 'Unknown branch' }), /สาขา/);
   assert.equal(invoiceCustomerDefaults(savedCustomer, { creditTerm: 14, vatConfig: 'VAT7%' }).creditTerm, 14);

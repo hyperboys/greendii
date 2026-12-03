@@ -109,7 +109,7 @@ test("SO preview/print shows four delivery columns without prices or totals, pre
   const html = renderToStaticMarkup(React.createElement(DeliveryOrderDocument, {
     document: {
       id: "so", soNo: "SO2610-00001", docDate: "2026-10-25", status: "draft",
-      customer: { name: "Customer" }, customerBranch: "Branch", shippingAddress: "Customer address", workOrder: { woNo: "WO-001" },
+      customer: { name: "Customer" }, customerBranch: "00001", shippingAddress: "Customer address", workOrder: { woNo: "WO-001" },
       customerTel: "111", customerFax: "222", creditTerm: 0, deliveryDate: "2026-10-30", vatConfig: "VAT7%",
       createdBy: { fullName: "Sender Name" }, subTotal: 70, discount: 5, vat: 4.55, netAmount: 69.55,
       items: [{ partNo: "P001", desc: "First", qty: 3, unit: "pcs", unitPrice: "10.25", discount: "0.75", amount: 30 }, { desc: "Second", qty: 2, unit: "set", unitPrice: 20, discount: 0, amount: 40 }],
@@ -121,7 +121,7 @@ test("SO preview/print shows four delivery columns without prices or totals, pre
   assert.match(html, /โทร\. 02-1507694-5/);
   assert.match(html, /โทร\.　111/);
   assert.doesNotMatch(html, /Old English address|Old company phone/);
-  assert.match(html, /class="so-customer-row"><strong>ชื่อลูกค้า<\/strong><span>Customer \(Branch\)<\/span>/);
+  assert.match(html, /class="so-customer-row"><strong>ชื่อลูกค้า<\/strong><span>Customer \(00001\)<\/span>/);
   assert.match(html, /class="so-address so-customer-row"><strong>ที่อยู่<\/strong><span>Customer address<\/span>/);
   assert.match(html, /<div class="so-document-info"><dl class="so-number"><div><dt>เลขที่<\/dt><dd>SO2610-00001<\/dd><\/div><div><dt>วันที่<\/dt><dd>25\/10\/2569<\/dd>/);
   assert.equal((html.match(/class="so-number"/g) || []).length, 1);
@@ -153,6 +153,10 @@ test("SO PDF pages preserve every row and omit monetary values on every page", (
     "@/lib/accounting-date": load(["lib", "accounting-date.ts"]),
     "@/lib/delivery-order": load(["lib", "delivery-order.ts"]),
   });
+  const wideDescription = print.deliveryOrderPrintPages([{
+    desc: "Shoe cover\nPacking: 50pcs/pack and 10 pack/box", qty: 1, unit: "Box",
+  }])[0][0].item.desc;
+  assert.equal(wideDescription, "Shoe cover\nPacking: 50pcs/pack and 10 pack/box");
   const items = Array.from({ length: 80 }, (_, index) => ({ partNo: `P${index}`, desc: `Line ${index}`, qty: 1, unit: "pcs", unitPrice: 1, discount: 0, remark: "" }));
   const pages = print.deliveryOrderPrintPages(items, 27, 21, 430, 8, 5);
   assert.equal(pages.reduce((count, rows) => count + rows.length, 0), 80);
@@ -183,6 +187,8 @@ test("SO print uses readable text, aligned customer details and a border around 
   });
   const css = DeliveryOrderPrintStyles().props.children;
   assert.match(css, /#so-print-doc \{[^}]*font-size: 14px; line-height: 1\.4;/);
+  assert.match(css, /#so-print-doc \{[^}]*font-size: 11pt !important;/);
+  assert.match(css, /#so-print-doc \.so-lines \{ font-size: 12pt !important; \}/);
   assert.match(css, /\.so-company \{ position: relative;[^}]*padding: 0 40mm; min-height: 24mm;/);
   assert.match(css, /\.so-company-logo \{ position: absolute; left: 0; top: 0; width: 38mm; height: 24mm; object-fit: contain;/);
   assert.match(css, /\.so-customer-row \{ display: grid; grid-template-columns: 18mm minmax\(0, 1fr\); gap: 1mm;/);

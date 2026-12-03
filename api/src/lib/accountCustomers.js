@@ -157,7 +157,7 @@ function invoiceCustomerDefaults(customer, body) {
     return address?.address;
   };
   return {
-    customerBranch: branch?.name || body.customerBranch || customer.branch || 'สำนักงานใหญ่',
+    customerBranch: branch?.code || body.customerBranch || customer.branch || 'สำนักงานใหญ่',
     taxId: body.taxId ?? customer.taxId,
     address: body.billingAddressId ? pickAddress(body.billingAddressId, 'billing')
       : body.address ?? pickAddress(null, 'billing') ?? (branch ? null : customer.billingAddress ?? customer.address),

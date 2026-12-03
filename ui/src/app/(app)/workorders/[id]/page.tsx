@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import { WorkOrdersAPI, SettingsAPI, UploadAPI, downloadBlob, resolveFileUrl } from '@/lib/api'
+import { WorkOrdersAPI, SettingsAPI, UploadAPI, CommissionsAPI, downloadBlob, resolveFileUrl } from '@/lib/api'
 import { DEFAULT_APPROVAL_FLOW } from '@/types'
 import type { ApprovalLog, WorkOrder, Settings } from '@/types'
 import WorkOrderPrint from '@/components/WorkOrderPrint'
@@ -13,6 +13,7 @@ import { isEditableApprovalDocStatus } from '@/lib/approvalFlowRules'
 import { normalizeUserRole } from '@/lib/roleAliases'
 import { formatBangkokDate } from '@/lib/timezone'
 import { parseColoredLine } from '@/lib/coloredText'
+import DateInput from '@/components/DateInput'
 import {
   getWorkOrderItemsSource,
   parseWorkOrderColoredNoteBlocks,
@@ -20,7 +21,7 @@ import {
   parseWorkOrderDetailBeforeNote,
 } from '@/lib/workOrderItems'
 import { decodeDisplayFileName } from '@/lib/filename'
-import { ArrowLeft, CheckCircle, XCircle, SendHorizonal, Pencil, Printer, Trash2, Loader2, Eye, X, ExternalLink, FileText, Image as ImageIcon, Paperclip, Save } from 'lucide-react'
+import { ArrowLeft, CalendarDays, CheckCircle, XCircle, SendHorizonal, Pencil, Printer, Trash2, Loader2, Eye, X, ExternalLink, FileText, Image as ImageIcon, Paperclip, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import WorkOrderAttachmentsSection from '@/components/WorkOrderAttachmentsSection'
 import ApprovalFlowSteps from '@/components/ApprovalFlowSteps'
@@ -70,6 +71,7 @@ export default function WorkOrderDetailPage() {
   const [approvalChecklist, setApprovalChecklist] = useState<Record<string, boolean>>({ ...DEFAULT_DOC_CHECKLIST })
   const [poAmount, setPoAmount] = useState('')
   const [minAmount, setMinAmount] = useState('')
+  const [paymentReceivedDate, setPaymentReceivedDate] = useState('')
   const [pdfLoading, setPdfLoading] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [showMergedPdf, setShowMergedPdf] = useState(false)
@@ -92,6 +94,10 @@ export default function WorkOrderDetailPage() {
   }, [id])
   useEffect(() => {
     setApprovalChecklist({ ...DEFAULT_DOC_CHECKLIST, ...(doc?.docChecklist ?? {}) })
+  }, [doc])
+  useEffect(() => {
+    if (!doc) return
+    setPaymentReceivedDate(doc.paymentReceivedDate ? new Date(doc.paymentReceivedDate).toISOString().slice(0, 10) : '')
   }, [doc])
   useEffect(() => {
     if (doc) setCloseComment(doc.closeRemark || '')
@@ -190,10 +196,10 @@ export default function WorkOrderDetailPage() {
   const canClose = doc.status === 'approved' && (canCloseByRole || canCloseByUserId)
   const latestPoAttachment = [...(doc.attachments ?? [])]
     .filter(attachment => attachment.category === 'po')
-    .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime())[0]
+    .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]
   const latestMinAttachment = [...(doc.attachments ?? [])]
     .filter(attachment => attachment.category === 'mom')
-    .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime())[0]
+    .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]
   const rawPoAmount = poAmount.replace(/,/g, '').trim()
   const parsedPoAmount = Number(rawPoAmount)
   const isPoAmountValid = rawPoAmount !== ''
@@ -298,6 +304,20 @@ export default function WorkOrderDetailPage() {
       load()
     } catch (err) {
       toast.error(typeof err === 'string' ? err : 'บันทึกข้อมูลไม่สำเร็จ')
+    } finally {
+      setActing(false)
+    }
+  }
+
+  const saveCommission = async () => {
+    if (!['admin', 'admin_mgr', 'director'].includes(user?.role || '') || acting) return
+    setActing(true)
+    try {
+      await CommissionsAPI.configureWorkOrder(id, { paymentReceivedDate: paymentReceivedDate || null })
+      toast.success('บันทึกวันที่รับเงินสำเร็จ')
+      load()
+    } catch (err) {
+      toast.error(typeof err === 'string' ? err : 'บันทึกวันที่รับเงินไม่สำเร็จ')
     } finally {
       setActing(false)
     }
@@ -674,6 +694,30 @@ export default function WorkOrderDetailPage() {
             ))}
           </div>
         </div>
+      )}
+
+      {['admin', 'admin_mgr', 'director'].includes(user?.role || '') && (
+        <section className="card border border-emerald-100 p-0 shadow-sm">
+          <div className="flex items-start gap-3 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 to-white px-5 py-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+              <CalendarDays size={18} />
+            </span>
+            <div>
+              <h3 className="font-semibold text-gray-800">ข้อมูลการรับเงิน</h3>
+              <p className="mt-1 text-xs text-gray-500">ระบุวันที่รับเงินสำหรับใบสั่งงานนี้</p>
+            </div>
+          </div>
+          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="w-full max-w-xs">
+              <label className="mb-1.5 block text-sm font-medium text-gray-700">วันที่รับเงิน</label>
+              <DateInput value={paymentReceivedDate} onChange={setPaymentReceivedDate} className="w-full" popupPlacement="top" />
+            </div>
+            <button className="btn-primary self-start sm:self-auto" onClick={saveCommission} disabled={acting}>
+              {acting ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+              {acting ? 'กำลังบันทึก…' : 'บันทึกวันที่รับเงิน'}
+            </button>
+          </div>
+        </section>
       )}
     </div>
     {previewOpen && (
