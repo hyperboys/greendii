@@ -78,7 +78,7 @@ router.get('/purchase-requests', authenticate, async (req, res, next) => {
           orderBy: { uploadedAt: 'asc' },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ prNo: 'desc' }, { id: 'desc' }],
       take: 100,
     });
     res.json(requests);

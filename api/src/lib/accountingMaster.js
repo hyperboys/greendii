@@ -139,7 +139,8 @@ function addMasterReads(router, { model, entityType, include, fields, filters },
     try {
       const where = masterWhere(req.query, fields, filters);
       const pg = getPagination(req.query);
-      const args = { where, ...(include ? { include } : {}), orderBy: [{ code: 'asc' }, { id: 'asc' }] };
+      const args = { where, ...(include ? { include } : {}), orderBy: req.query.sort === 'newest'
+        ? [{ createdAt: 'desc' }, { id: 'desc' }] : [{ code: 'asc' }, { id: 'asc' }] };
       if (!pg) return res.json(await prisma[model].findMany(args));
       const [data, total] = await prisma.$transaction([
         prisma[model].findMany({ ...args, skip: pg.skip, take: pg.take }), prisma[model].count({ where }),

@@ -44,7 +44,7 @@ router.get('/sources', permit('view'), async (req, res, next) => {
       id: { notIn: active.map(row => row.paymentVoucherId) }, ...(q ? { OR: [
         { pvNo: { contains: q, mode: 'insensitive' } }, { sourceNo: { contains: q, mode: 'insensitive' } },
         { supplierSnapshot: { path: ['name'], string_contains: q } },
-      ] } : {}) }, orderBy: [{ pvDate: 'asc' }, { id: 'asc' }], take: 50,
+      ] } : {}) }, orderBy: [{ pvNo: 'desc' }, { id: 'desc' }], take: 50,
     select: { id: true, pvNo: true, pvDate: true, sourceNo: true, supplierSnapshot: true, netPayment: true } }));
   } catch (error) { next(error); }
 });

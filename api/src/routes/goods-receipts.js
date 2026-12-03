@@ -34,8 +34,8 @@ router.get('/', permit('view'), async (req, res, next) => {
 router.get('/lookups', permit('view'), async (req, res, next) => {
   try {
     const [products, warehouses] = await Promise.all([
-      prisma.accountProduct.findMany({ where: { active: true }, select: { id: true, code: true, name: true, unit: true, productType: true }, orderBy: { name: 'asc' } }),
-      prisma.warehouse.findMany({ where: { active: true }, select: { id: true, code: true, name: true }, orderBy: { name: 'asc' } }),
+      prisma.accountProduct.findMany({ where: { active: true }, select: { id: true, code: true, name: true, unit: true, productType: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+      prisma.warehouse.findMany({ where: { active: true }, select: { id: true, code: true, name: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
     ]);
     res.json({ products, warehouses });
   } catch (error) { next(error); }
@@ -46,7 +46,7 @@ router.get('/sources', permit('view'), async (req, res, next) => {
     res.json(await prisma.purchaseOrder.findMany({ where: { status: 'approved', supplier: { active: true },
       goodsReceipts: { none: { lifecycleVersion: 0, status: { notIn: ['cancelled', 'rejected'] } } },
       ...(q ? { OR: [{ poNo: { contains: q, mode: 'insensitive' } }, { supplier: { name: { contains: q, mode: 'insensitive' } } }] } : {}) },
-    select: { id: true, poNo: true, poDate: true, supplier: { select: { name: true } } }, orderBy: { poDate: 'desc' }, take: 50 }));
+    select: { id: true, poNo: true, poDate: true, supplier: { select: { name: true } } }, orderBy: [{ poNo: 'desc' }, { id: 'desc' }], take: 50 }));
   } catch (error) { next(error); }
 });
 router.get('/sources/:id', permit('view'), async (req, res, next) => {

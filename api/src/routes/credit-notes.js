@@ -29,7 +29,7 @@ router.get('/sources', canWrite, async (req, res, next) => {
     res.json(await prisma.invoice.findMany({ where: { lifecycleVersion: 1, status: 'approved', outstandingAmount: { gt: 0 },
       ...(q ? { OR: [{ ivNo: { contains: q, mode: 'insensitive' } }, { customerName: { contains: q, mode: 'insensitive' } }] } : {}) },
     select: { id: true, ivNo: true, ivDate: true, customerName: true, customerCode: true, customerBranch: true, address: true, taxId: true,
-      vatConfig: true, netAmount: true, vat: true, outstandingAmount: true }, orderBy: { ivDate: 'desc' }, take: 50 }));
+      vatConfig: true, netAmount: true, vat: true, outstandingAmount: true }, orderBy: [{ ivNo: 'desc' }, { id: 'desc' }], take: 50 }));
   } catch (error) { next(error); }
 });
 router.get('/sources/:id', canWrite, async (req, res, next) => {

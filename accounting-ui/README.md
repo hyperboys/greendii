@@ -43,6 +43,13 @@ after selection. The address uses the branch's billing address, then shared or
 first available address; missing addresses show `-`. Existing document snapshots
 and address/contact autofill behavior are preserved.
 
+Dynamic dropdowns show newly created records first (creation time descending,
+then ID for ties). Document references show document numbers descending instead
+of document/payment dates, with ordering applied before server result limits.
+This covers AR/AP references, inventory lookups, units, sales, users, roles and
+GL accounts. Placeholder/clear choices stay first; fixed choices such as status,
+VAT and payment methods, and nested branch/address order, remain unchanged.
+
 ## Date entry
 
 ### Document viewing and printing

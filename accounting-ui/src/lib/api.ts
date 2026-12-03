@@ -81,7 +81,7 @@ export const MasterApi = {
   getCustomer: (id: string) => apiFetch<AccountCustomer>(`/api/account-customers/${encodeURIComponent(id)}`),
   createCustomer: (data: CustomerInput) => apiFetch<AccountCustomer>("/api/account-customers", { method: "POST", body: JSON.stringify(data) }),
   updateCustomer: (id: string, data: CustomerInput) => apiFetch<AccountCustomer>(`/api/account-customers/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  getSales: () => apiFetch<AccountSale[]>("/api/account-sales"),
+  getSales: () => apiFetch<AccountSale[]>("/api/account-sales?sort=newest"),
   createSale: (data: Omit<AccountSale, "id" | "updatedAt">) => apiFetch<AccountSale>("/api/account-sales", { method: "POST", body: JSON.stringify(data) }),
   updateSale: (id: string, data: Omit<AccountSale, "id">) => apiFetch<AccountSale>(`/api/account-sales/${id}`, { method: "PUT", body: JSON.stringify(data) }),
 

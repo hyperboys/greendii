@@ -24,7 +24,7 @@ router.get('/work-orders', canWrite, async (req, res, next) => {
       where: { active: true, status: { not: 'cancelled' }, ...(q ? { OR: [
         { woNo: { contains: q, mode: 'insensitive' } }, { project: { contains: q, mode: 'insensitive' } },
       ] } : {}) },
-      select: { id: true, woNo: true, project: true }, orderBy: { woNo: 'desc' }, take: 50,
+      select: { id: true, woNo: true, project: true }, orderBy: [{ woNo: 'desc' }, { id: 'desc' }], take: 50,
     }));
   } catch (error) { next(error); }
 });

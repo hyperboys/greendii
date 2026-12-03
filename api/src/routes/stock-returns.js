@@ -38,7 +38,7 @@ router.get('/sources', permit('view'), async (req, res, next) => {
     res.json(await prisma.stockIssue.findMany({ where: { lifecycleVersion: 1, status: 'approved', ...(q ? { OR: [
       { issueNo: { contains: q, mode: 'insensitive' } }, { requester: { contains: q, mode: 'insensitive' } }, { receiver: { contains: q, mode: 'insensitive' } },
     ] } : {}) }, select: { id: true, issueNo: true, requester: true, receiver: true, warehouseSnapshot: true },
-    orderBy: { issueDate: 'desc' }, take: 50 }));
+    orderBy: [{ issueNo: 'desc' }, { id: 'desc' }], take: 50 }));
   } catch (error) { next(error); }
 });
 router.get('/sources/:id', permit('view'), async (req, res, next) => {

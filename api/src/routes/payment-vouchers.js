@@ -46,7 +46,7 @@ router.get('/sources', permit('view'), async (req, res, next) => {
       id: { notIn: reserved.map(row => row.sourceDocId) },
       ...(q ? { OR: [{ psNo: { contains: q, mode: 'insensitive' } }, { poNo: { contains: q, mode: 'insensitive' } },
         { supplierSnapshot: { path: ['name'], string_contains: q } }] } : {}) },
-    select: { id: true, psNo: true, docDate: true, poNo: true, supplierSnapshot: true, netAmount: true }, orderBy: [{ docDate: 'asc' }, { id: 'asc' }], take: 50 });
+    select: { id: true, psNo: true, docDate: true, poNo: true, supplierSnapshot: true, netAmount: true }, orderBy: [{ psNo: 'desc' }, { id: 'desc' }], take: 50 });
     res.json(rows);
   } catch (error) { next(error); }
 });

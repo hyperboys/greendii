@@ -48,6 +48,14 @@ test("Different queries and sessions never share reads", async () => {
   await Promise.all(reads);
 });
 
+test("Sales dropdown explicitly requests newest-created order from the master API", async () => {
+  const { api, calls } = fixture();
+  const read = api.MasterApi.getSales();
+  assert.equal(calls[0].endpoint, "/api/account-sales?sort=newest");
+  calls[0].finish([{ id: "newest" }, { id: "older" }]);
+  assert.deepEqual((await read).map(row => row.id), ["newest", "older"]);
+});
+
 test("Failed shared reads notify all callers and permit retry", async () => {
   for (const networkError of [false, true]) {
     const { api, calls } = fixture();

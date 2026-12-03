@@ -58,7 +58,7 @@ router.get('/sources', canWrite, async (req, res, next) => {
     const customerId = text(req.query.customerId, 'ลูกค้า', true);
     const q = text(req.query.q, 'ค้นหา') || '';
     const invoices = await prisma.invoice.findMany({ where: { customerId, lifecycleVersion: 1, status: 'approved', outstandingAmount: { gt: 0 },
-      ...(q ? { ivNo: { contains: q, mode: 'insensitive' } } : {}) }, orderBy: { ivDate: 'asc' }, take: 50 });
+      ...(q ? { ivNo: { contains: q, mode: 'insensitive' } } : {}) }, orderBy: [{ ivNo: 'desc' }, { id: 'desc' }], take: 50 });
     const eligible = [];
     for (const inv of invoices) {
       const reservations = await prisma.billingNoteInvoice.findMany({ where: { invoiceId: inv.id,
@@ -72,7 +72,7 @@ router.get('/sources', canWrite, async (req, res, next) => {
         outstandingAmount: inv.outstandingAmount, limit, billingNoteId: link?.billingNoteId || null, biNo: link?.billingNote.biNo || null });
     }
     const bills = await prisma.billingNote.findMany({ where: { customerId, lifecycleVersion: 1, status: 'approved', completedAt: null,
-      ...(q ? { biNo: { contains: q, mode: 'insensitive' } } : {}) }, include: { invoices: { include: { invoice: true } } }, orderBy: { billingDate: 'asc' }, take: 50 });
+      ...(q ? { biNo: { contains: q, mode: 'insensitive' } } : {}) }, include: { invoices: { include: { invoice: true } } }, orderBy: [{ biNo: 'desc' }, { id: 'desc' }], take: 50 });
     const billingNotes = [];
     for (const bill of bills) {
       const lines = [];

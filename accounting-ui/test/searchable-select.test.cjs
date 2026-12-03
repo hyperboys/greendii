@@ -115,6 +115,19 @@ test("Remote dropdown searches without filtering server results; preserves selec
   assert.deepEqual(f.selected, [""]);
 });
 
+test("Dropdown keeps the placeholder first and the server's newest-first order without client re-sorting", () => {
+  const f = fixture({
+    value: "", required: false,
+    options: [{ value: "", label: "ไม่อ้างอิง WO" }, { value: "n3", label: "WO26100003" }, { value: "n2", label: "WO26100002" }, { value: "n1", label: "WO26100001" }],
+  });
+  f.input().props.onFocus();
+  assert.deepEqual(f.nodes(f.render(), "button").map(button => button.props.children),
+    ["ไม่อ้างอิง WO", "WO26100003", "WO26100002", "WO26100001"]);
+  f.input().props.onChange({ target: { value: "WO261" } });
+  assert.deepEqual(f.nodes(f.render(), "button").map(button => button.props.children),
+    ["WO26100003", "WO26100002", "WO26100001"]);
+});
+
 test("Loading/error states do not allow keyboard selection of stale remote results", () => {
   for (const state of [{ loading: true }, { error: "ค้นหาไม่สำเร็จ" }]) {
     const f = fixture(state);

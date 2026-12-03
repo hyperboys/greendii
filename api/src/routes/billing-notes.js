@@ -44,7 +44,7 @@ router.get('/sources', canWrite, async (req, res, next) => {
         billingNoteInvoices: { none: { billingNote: { status: { notIn: ['cancelled', 'rejected', 'returned'] }, completedAt: null }, ...(exceptId ? { billingNoteId: { not: exceptId } } : {}) } },
         ...(q ? { ivNo: { contains: q, mode: 'insensitive' } } : {}) },
       select: { id: true, ivNo: true, ivDate: true, dueDate: true, netAmount: true, outstandingAmount: true },
-      orderBy: { ivDate: 'asc' }, take: 50,
+      orderBy: [{ ivNo: 'desc' }, { id: 'desc' }], take: 50,
     }));
   } catch (error) { next(error); }
 });

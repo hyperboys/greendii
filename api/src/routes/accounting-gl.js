@@ -8,7 +8,7 @@ router.get('/', async (_req, res, next) => {
   try {
     const [config, accounts] = await Promise.all([
       prisma.accountingGlConfiguration.findUnique({ where: { id: 'main' } }),
-      prisma.chartOfAccount.findMany({ where: { active: true, accountType: 'detail' }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } }),
+      prisma.chartOfAccount.findMany({ where: { active: true, accountType: 'detail' }, select: { id: true, code: true, name: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
     ]);
     res.json({ config: glView(config), roles: GL_ROLES, accounts });
   } catch (error) { next(error); }

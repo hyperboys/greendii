@@ -27,8 +27,8 @@ router.get('/lookups', permit('view'), async (_req, res, next) => {
   try {
     const [products, warehouses, control] = await Promise.all([
       prisma.accountProduct.findMany({ where: { productType: { in: ['stored', 'manufactured'] } },
-        select: { id: true, code: true, name: true, unit: true, productType: true, active: true }, orderBy: { code: 'asc' } }),
-      prisma.warehouse.findMany({ where: { active: true }, select: { id: true, code: true, name: true, active: true }, orderBy: { code: 'asc' } }),
+        select: { id: true, code: true, name: true, unit: true, productType: true, active: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+      prisma.warehouse.findMany({ where: { active: true }, select: { id: true, code: true, name: true, active: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
       prisma.stockOpeningControl.findUnique({ where: { id: 'default' } }),
     ]);
     res.json({ products, warehouses, cutoverDate: control ? dateString(control.cutoverDate) : null });

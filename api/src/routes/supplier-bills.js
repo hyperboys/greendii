@@ -59,7 +59,7 @@ router.get('/:id/payment-vouchers', permit('view'), handle(async (req, res) => {
     where: { supplierId: bill.supplierId, lifecycleVersion: 1, status: 'approved', paidAt: { not: null }, reversedAt: null },
     select: { id: true, pvNo: true, pvDate: true, paidAt: true, sourceNo: true, netPayment: true, wht: true, status: true,
       lifecycleVersion: true, reversedAt: true, supplierBillSettlements: { where: { status: 'active' }, select: { amount: true } } },
-    orderBy: [{ paidAt: 'asc' }, { id: 'asc' }], take: 200 });
+    orderBy: [{ pvNo: 'desc' }, { id: 'desc' }], take: 200 });
   res.json(vouchers.filter(pv => voucherPaid(pv)).map(pv => {
     const capacity = voucherCapacity(pv), used = pv.supplierBillSettlements.reduce((sum, row) => sum + cents(row.amount), 0);
     return { id: pv.id, pvNo: pv.pvNo, pvDate: pv.pvDate, paidAt: pv.paidAt, sourceNo: pv.sourceNo,

@@ -13,8 +13,8 @@ router.use('/', require('./inventory-costs'));
 router.get('/stock-card/lookups', authenticate, async (_req, res, next) => {
   try {
     const [products, warehouses] = await Promise.all([
-      prisma.accountProduct.findMany({ select: { id: true, code: true, name: true, unit: true, active: true, productType: true }, orderBy: { name: 'asc' } }),
-      prisma.warehouse.findMany({ select: { id: true, code: true, name: true, active: true }, orderBy: { name: 'asc' } }),
+      prisma.accountProduct.findMany({ select: { id: true, code: true, name: true, unit: true, active: true, productType: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+      prisma.warehouse.findMany({ select: { id: true, code: true, name: true, active: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
     ]);
     res.json({ products, warehouses });
   } catch (error) { next(error); }

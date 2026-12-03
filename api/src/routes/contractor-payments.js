@@ -48,7 +48,7 @@ router.get('/sources', permit('view'), async (req, res, next) => {
     const q = boundedText(req.query.q, 'ค้นหา') || '';
     res.json(await prisma.purchaseOrder.findMany({ where: { status: { notIn: ['cancelled', 'rejected'] }, supplier: { active: true },
       ...(q ? { OR: [{ poNo: { contains: q, mode: 'insensitive' } }, { supplier: { name: { contains: q, mode: 'insensitive' } } }] } : {}) },
-    select: { id: true, poNo: true, poDate: true, supplier: { select: { name: true } } }, orderBy: { poDate: 'desc' }, take: 50 }));
+    select: { id: true, poNo: true, poDate: true, supplier: { select: { name: true } } }, orderBy: [{ poNo: 'desc' }, { id: 'desc' }], take: 50 }));
   } catch (error) { next(error); }
 });
 router.get('/sources/:id', permit('view'), async (req, res, next) => {

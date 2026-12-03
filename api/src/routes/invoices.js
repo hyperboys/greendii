@@ -52,7 +52,7 @@ router.get('/sources', canWrite, async (req, res, next) => {
         ...(exceptId ? { id: { not: exceptId } } : {}) } },
         ...(q ? { soNo: { contains: q, mode: 'insensitive' } } : {}) },
       select: { id: true, soNo: true, customerId: true, customer: { select: { name: true } } },
-      orderBy: { docDate: 'desc' }, take: 50,
+      orderBy: [{ soNo: 'desc' }, { id: 'desc' }], take: 50,
     }));
   } catch (error) { next(error); }
 });
@@ -86,7 +86,7 @@ router.get('/reusable-numbers', canWrite, async (req, res, next) => {
         ivDate: { gte: start, lt: end },
       },
       select: { id: true, ivNo: true, ivDate: true, customerName: true, customerCode: true },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ ivNo: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     });
     const numbers = [...new Set(cancelled.map(row => row.ivNo))];
     if (!numbers.length) return res.json([]);

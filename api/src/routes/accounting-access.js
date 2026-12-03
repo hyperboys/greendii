@@ -51,7 +51,7 @@ router.get('/lookups/:kind', async (req, res, next) => {
           : req.params.kind === 'products'
             ? { select: { id: true, code: true, name: true, unit: true, productType: true, price: true } }
             : { select: { id: true, code: true, name: true } }),
-      orderBy: { name: 'asc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     }));
   } catch (error) { next(error); }
 });
@@ -62,7 +62,7 @@ router.get('/roles', async (_req, res, next) => {
   try {
     const roles = await prisma.accountingRole.findMany({
       include: { _count: { select: { assignments: true } } },
-      orderBy: { name: 'asc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
     res.json({ modules: ACCOUNTING_MODULES, roles });
   } catch (error) { next(error); }
@@ -98,7 +98,7 @@ router.get('/users', async (_req, res, next) => {
         id: true, username: true, fullName: true, role: true, active: true,
         accountingAssignment: { select: { roleId: true } },
       },
-      orderBy: { username: 'asc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     }));
   } catch (error) { next(error); }
 });

@@ -37,8 +37,8 @@ router.get('/lookups', permit('view'), async (_req, res, next) => {
   try {
     const [products, warehouses] = await Promise.all([
       prisma.accountProduct.findMany({ where: { active: true, productType: { in: ['stored', 'manufactured'] } },
-        select: { id: true, code: true, name: true, unit: true, productType: true }, orderBy: { name: 'asc' } }),
-      prisma.warehouse.findMany({ where: { active: true }, select: { id: true, code: true, name: true }, orderBy: { name: 'asc' } }),
+        select: { id: true, code: true, name: true, unit: true, productType: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+      prisma.warehouse.findMany({ where: { active: true }, select: { id: true, code: true, name: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
     ]);
     res.json({ products, warehouses });
   } catch (error) { next(error); }
@@ -48,7 +48,7 @@ router.get('/work-orders', permit('view'), async (req, res, next) => {
     const q = boundedText(req.query.q, 'ค้นหา') || '';
     res.json(await prisma.workOrder.findMany({ where: { active: true, status: { not: 'cancelled' }, ...(q ? { OR: [
       { woNo: { contains: q, mode: 'insensitive' } }, { project: { contains: q, mode: 'insensitive' } },
-    ] } : {}) }, select: { id: true, woNo: true, project: true }, orderBy: { createdAt: 'desc' }, take: 50 }));
+    ] } : {}) }, select: { id: true, woNo: true, project: true }, orderBy: [{ woNo: 'desc' }, { id: 'desc' }], take: 50 }));
   } catch (error) { next(error); }
 });
 router.get('/availability', permit('view'), async (req, res, next) => {
