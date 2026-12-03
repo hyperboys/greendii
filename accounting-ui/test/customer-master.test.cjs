@@ -66,6 +66,25 @@ test("Invoice defaults reset on customer/branch switch and use selected branch a
   assert.equal(shippingOnly.address, "");
 });
 
+test("Customer branch choices show code and address, including shipping-only and missing addresses", () => {
+  const branches = [...customer.branches,
+    { id: "shipping", code: "00002", name: "Shipping", addresses: [
+      { kind: "shipping", address: "Shipping only" },
+    ] },
+    { id: "empty", code: "00003", name: "No address", addresses: [] },
+    { id: "blank", code: "00004", name: "Blank billing", addresses: [
+      { kind: "billing", address: " " }, { kind: "both", address: " Shared address " },
+    ] }];
+  const options = model.customerBranchOptions(branches);
+  assert.deepEqual(Array.from(options, option => ({ ...option })), [
+    { value: "b1", label: "00000 - Billing A" },
+    { value: "b2", label: "00001 - Address B" },
+    { value: "shipping", label: "00002 - Shipping only" },
+    { value: "empty", label: "00003 - -" },
+    { value: "blank", label: "00004 - Shared address" },
+  ]);
+});
+
 test("New customer code is optional for automatic numbering while existing customer code stays required", () => {
   let existing = false;
   let cursor = 0;

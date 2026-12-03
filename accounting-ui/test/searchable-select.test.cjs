@@ -76,6 +76,30 @@ test("Unselected query is discarded on Escape/outside blur without replacing sav
   assert.equal(f.input().props.value, "A001 — Alpha");
 });
 
+test("Branch dropdown searches addresses but displays only the selected branch code after choosing or dismissing", () => {
+  const f = fixture({
+    value: "b1", selectedLabel: "00000",
+    options: [{ value: "b1", label: "00000 - Main address" }, { value: "b2", label: "00001 - Branch address" }],
+  });
+  f.props.onChange = value => {
+    f.props.value = value;
+    f.props.selectedLabel = value === "b2" ? "00001" : "00000";
+    f.selected.push(value);
+  };
+  assert.equal(f.input().props.value, "00000");
+  f.input().props.onFocus();
+  f.input().props.onChange({ target: { value: "Branch address" } });
+  const options = f.nodes(f.render(), "button");
+  assert.equal(options.length, 1);
+  assert.equal(options[0].props.children, "00001 - Branch address");
+  options[0].props.onClick();
+  assert.deepEqual(f.selected, ["b2"]);
+  assert.equal(f.input().props.value, "00001");
+  f.input().props.onFocus();
+  f.key("Escape");
+  assert.equal(f.input().props.value, "00001");
+});
+
 test("Remote dropdown searches without filtering server results; preserves selected label outside result page", () => {
   const queries = [];
   const f = fixture({

@@ -49,6 +49,15 @@ export function customerForm(customer?: AccountCustomer): CustomerInput {
   };
 }
 
+export function customerBranchOptions(branches: CustomerBranch[]) {
+  return branches.map(branch => {
+    const address = branch.addresses.find(a => a.kind === "billing" && a.address.trim())
+      ?? branch.addresses.find(a => a.kind === "both" && a.address.trim())
+      ?? branch.addresses.find(a => a.address.trim());
+    return { value: branch.id ?? "", label: `${branch.code} - ${address?.address.trim() || "-"}` };
+  });
+}
+
 export function branchDefaults(customer: AccountCustomer, branchId?: string) {
   const branch = customer.branches.find(b => b.id === branchId) ?? customer.branches[0];
   const billing = branch?.addresses.find(a => a.kind === "billing") ?? branch?.addresses.find(a => a.kind === "both");

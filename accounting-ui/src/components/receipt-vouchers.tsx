@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AccountingLookupApi, AccountingSettingsApi, ArApi } from "@/lib/api";
-import { branchDefaults, type AccountCustomer } from "@/lib/account-customers";
+import { branchDefaults, customerBranchOptions, type AccountCustomer } from "@/lib/account-customers";
 import { newReceipt, receiptBanks, receiptForm, receiptStatus, receiptTotals, type ReceiptInput, type ReceiptLine, type ReceiptSource, type ReceiptSources, type ReceiptVoucher } from "@/lib/receipt-voucher";
 import { formatAccountingDate, formatAccountingDateTime } from "@/lib/accounting-date";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
@@ -173,7 +173,10 @@ export function ReceiptVouchers({ mode = "list", recordId }: { mode?: "list" | "
             const selected = customers.find(row => row.id === id);
             if (selected) { setSources(emptySources); setSourceQuery(""); setForm(previous => ({ ...previous, customerId: id, ...branchDefaults(selected), taxId: selected.taxId || "", allocations: [] })); }
           }} />
-          <label>สาขาลูกค้า<select className={control} value={form.customerBranchId || ""} onChange={event => { if (customer && event.target.value) setForm(previous => ({ ...previous, ...branchDefaults(customer, event.target.value) })); }}><option value="">ข้อมูลบนเอกสาร: {form.customerBranch}</option>{customer?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.code} — {branch.name}</option>)}</select></label>
+          <SearchableSelect label="สาขาลูกค้า" value={form.customerBranchId || ""} selectedLabel={customer?.branches.find(branch => branch.id === form.customerBranchId)?.code ?? form.customerBranch}
+            placeholder="เลือกสาขาลูกค้า" searchPlaceholder="พิมพ์รหัสสาขา / ที่อยู่"
+            options={[{ value: "", label: `ข้อมูลบนเอกสาร: ${form.customerBranch}` }, ...customerBranchOptions(customer?.branches ?? [])]}
+            onChange={id => { if (customer && id) setForm(previous => ({ ...previous, ...branchDefaults(customer, id) })); }} />
           <label>วิธีรับเงิน<select className={control} value={form.paymentMethod} onChange={event => setForm(previous => ({ ...previous, paymentMethod: event.target.value === "cash" ? "cash" : event.target.value === "cheque" ? "cheque" : "transfer" }))}><option value="transfer">โอนเงิน</option><option value="cash">เงินสด</option><option value="cheque">เช็ค</option></select></label>
           {form.paymentMethod !== "cash" && <label>{form.paymentMethod === "cheque" ? "ธนาคารบนเช็ค" : "ธนาคารที่รับเงิน"}
             <select required className={control} value={form.bankName} onChange={event => setForm(previous => ({ ...previous, bankName: event.target.value }))}>
@@ -182,7 +185,7 @@ export function ReceiptVouchers({ mode = "list", recordId }: { mode?: "list" | "
               {receiptBanks.map(bank => <option key={bank} value={bank}>{bank}</option>)}
             </select>
           </label>}
-          {form.paymentMethod === "transfer" && <label>เลขอ้างอิงโอน<input required maxLength={100} className={control} value={form.refNo} onChange={event => setForm(previous => ({ ...previous, refNo: event.target.value }))} /></label>}
+          {form.paymentMethod === "transfer" && <label>เลขอ้างอิงโอน (ไม่บังคับ)<input maxLength={100} className={control} value={form.refNo} onChange={event => setForm(previous => ({ ...previous, refNo: event.target.value }))} /></label>}
           {form.paymentMethod === "cheque" && <>
             <label>เลขที่เช็ค<input required maxLength={100} className={control} value={form.chequeNo} onChange={event => setForm(previous => ({ ...previous, chequeNo: event.target.value }))} /></label>
             <label>วันที่บนเช็ค<DateInput required className={control} value={form.chequeDate} onChange={chequeDate => setForm(previous => ({ ...previous, chequeDate }))} /></label>

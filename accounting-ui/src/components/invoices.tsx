@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccountingLookupApi, ArApi } from "@/lib/api";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
 import { canUseAccounting } from "@/lib/accounting-access";
-import { branchDefaults, invoiceDueDate, type AccountCustomer } from "@/lib/account-customers";
+import { branchDefaults, customerBranchOptions, invoiceDueDate, type AccountCustomer } from "@/lib/account-customers";
 import { deliveryOrderAmounts, type DeliveryOrderProduct, type DeliveryOrderWorkOrder } from "@/lib/delivery-order";
 import { invoiceForm, invoiceStatus, newInvoice, type Invoice, type InvoiceInput, type InvoiceSource, type ReusableInvoiceNumber } from "@/lib/invoice";
 import { formatAccountingDate, formatAccountingDateTime } from "@/lib/accounting-date";
@@ -269,13 +269,13 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
           </label>}
           <SearchableSelect label="ลูกค้า" required value={customer ? form.customerId : ""} selectedLabel={customer ? `${customer.code || ""} — ${customer.name}` : ""} placeholder="เลือกลูกค้า" searchPlaceholder="พิมพ์รหัส / ชื่อ" options={customers.map(item => ({ value: item.id, label: `${item.code || ""} — ${item.name}` }))} onChange={chooseCustomer} />
           {linked && <p className="text-sm text-gray-600 md:col-span-2">ข้อมูลคัดลอกจาก SO สามารถแก้ไขใน Invoice ได้ รวมลูกค้าและ SO อ้างอิง โดยไม่เปลี่ยนข้อมูล SO ต้นฉบับ การเลือก SO ใหม่จะคัดลอกข้อมูลใหม่ทับช่องที่ดึงจาก SO การเลือกไม่อ้างอิง SO จะเก็บข้อมูลที่กรอกไว้</p>}
-          <label>สาขาลูกค้า<select className={control} value={form.customerBranchId || ""} onChange={event => {
-            const branchId = event.target.value;
+          <SearchableSelect label="สาขาลูกค้า" value={form.customerBranchId || ""} selectedLabel={customer?.branches.find(branch => branch.id === form.customerBranchId)?.code ?? form.customerBranch}
+            placeholder="เลือกสาขาลูกค้า" searchPlaceholder="พิมพ์รหัสสาขา / ที่อยู่"
+            options={[{ value: "", label: `ข้อมูลสาขาบนเอกสาร: ${form.customerBranch}` }, ...customerBranchOptions(customer?.branches ?? [])]}
+            onChange={branchId => {
             if (customer && branchId) setForm(previous => ({ ...previous, ...branchDefaults(customer, branchId) }));
             else setForm(previous => ({ ...previous, customerBranchId: "" }));
-          }}>
-            <option value="">ข้อมูลสาขาบนเอกสาร: {form.customerBranch}</option>{customer?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.code} — {branch.name}</option>)}
-          </select></label>
+          }} />
           <label>รหัสสาขาบนเอกสาร<input className={control} value={form.customerBranch} onChange={event => setForm(previous => ({ ...previous, customerBranchId: "", customerBranch: event.target.value }))} /></label>
           <label>เลขผู้เสียภาษี<input className={control} value={form.taxId} onChange={event => setForm(previous => ({ ...previous, taxId: event.target.value }))} /></label>
           <label>เลข PO ลูกค้า<input className={control} value={form.customerPoNo} onChange={event => setForm(previous => ({ ...previous, customerPoNo: event.target.value }))} /></label>

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AccountingLookupApi, AccountingSettingsApi, ArApi } from "@/lib/api";
-import { branchDefaults, invoiceDueDate, type AccountCustomer } from "@/lib/account-customers";
+import { branchDefaults, customerBranchOptions, invoiceDueDate, type AccountCustomer } from "@/lib/account-customers";
 import { billingForm, billingStatus, billingTotal, newBillingNote, type BillingInput, type BillingNote, type BillingSource } from "@/lib/billing-note";
 import { formatAccountingDate, formatAccountingDateTime } from "@/lib/accounting-date";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
@@ -165,10 +165,13 @@ export function BillingNotes({ mode = "list", recordId }: { mode?: "list" | "new
             expectedPaymentDate: customer ? invoiceDueDate(billingDate, customer.creditTerm) : previous.expectedPaymentDate }))} /></label>
           <label>วันที่นัดชำระ<DateInput className={control} value={form.expectedPaymentDate} onChange={expectedPaymentDate => setForm(previous => ({ ...previous, expectedPaymentDate }))} /></label>
           <SearchableSelect label="ลูกค้า" required value={customer ? form.customerId : ""} selectedLabel={customer ? `${customer.code || ""} — ${customer.name}` : ""} placeholder="เลือกลูกค้า" searchPlaceholder="พิมพ์รหัส / ชื่อ" options={customers.map(row => ({ value: row.id, label: `${row.code || ""} — ${row.name}` }))} onChange={chooseCustomer} />
-          <label>สาขาลูกค้า<select className={control} value={form.customerBranchId || ""} onChange={event => { if (customer && event.target.value) {
-            const branch = customer.branches.find(row => row.id === event.target.value);
-            setForm(previous => ({ ...previous, ...branchDefaults(customer, event.target.value), contactPerson: branch?.contactPerson || customer.contactPerson || "" }));
-          } }}><option value="">ข้อมูลบนเอกสาร: {form.customerBranch}</option>{customer?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.code} — {branch.name}</option>)}</select></label>
+          <SearchableSelect label="สาขาลูกค้า" value={form.customerBranchId || ""} selectedLabel={customer?.branches.find(branch => branch.id === form.customerBranchId)?.code ?? form.customerBranch}
+            placeholder="เลือกสาขาลูกค้า" searchPlaceholder="พิมพ์รหัสสาขา / ที่อยู่"
+            options={[{ value: "", label: `ข้อมูลบนเอกสาร: ${form.customerBranch}` }, ...customerBranchOptions(customer?.branches ?? [])]}
+            onChange={id => { if (customer && id) {
+              const branch = customer.branches.find(row => row.id === id);
+              setForm(previous => ({ ...previous, ...branchDefaults(customer, id), contactPerson: branch?.contactPerson || customer.contactPerson || "" }));
+            } }} />
           <label>ที่อยู่วางบิล<textarea maxLength={500} rows={3} className={control} value={form.address} onChange={event => setForm(previous => ({ ...previous, address: event.target.value }))} /></label>
           <label>เงื่อนไขการจ่ายชำระ<textarea maxLength={300} rows={3} className={control} value={form.paymentTerms} onChange={event => setForm(previous => ({ ...previous, paymentTerms: event.target.value }))} /></label>
           <label>ผู้ติดต่อ<input maxLength={100} className={control} value={form.contactPerson} onChange={event => setForm(previous => ({ ...previous, contactPerson: event.target.value }))} /></label>

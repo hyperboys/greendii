@@ -740,7 +740,7 @@ test('RV HTTP lifecycle: exact settlement, BI closure/release/reversal, evidence
   assert.equal((await request(undefined, 'GET', undefined, null)).status, 401);
   assert.equal((await request(undefined, 'POST', payload, 'viewer')).status, 403);
   assert.equal((await request('/ar/receipt-vouchers/sources?customerId=c', 'GET', undefined, 'viewer')).status, 403);
-  for (const change of [{ receiptDate: '2026-02-30' }, { paymentMethod: 'cheque' }, { bankName: '' }, { refNo: '' }, { whtCertificateNo: '' },
+  for (const change of [{ receiptDate: '2026-02-30' }, { paymentMethod: 'cheque' }, { bankName: '' }, { refNo: 'x'.repeat(101) }, { whtCertificateNo: '' },
     { allocations: [{ invoiceId: 'i1', receivedAmount: 1000.001 }] }, { allocations: [{ invoiceId: 'i1', receivedAmount: -1 }] },
     { allocations: [{ invoiceId: 'i1', receivedAmount: 1001 }] }, { allocations: [{ invoiceId: 'i1', receivedAmount: 0 }] },
     { allocations: [payload.allocations[0], payload.allocations[0]] }]) assert.equal((await request(undefined, 'POST', { ...payload, ...change })).status, 400);
@@ -763,6 +763,24 @@ test('RV HTTP lifecycle: exact settlement, BI closure/release/reversal, evidence
   });
   assert.equal(chequeCancelled.status, 200, JSON.stringify(chequeCancelled.data));
   assert.equal(state.invoices[0].outstandingAmount, 1000);
+  for (const refNo of [undefined, '', '  ', 'TRANSFER-001']) {
+    const created = await request(undefined, 'POST', { ...payload, refNo });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    assert.equal(created.data.refNo, refNo?.trim() || null);
+    const updated = await request(`/ar/receipt-vouchers/${created.data.id}`, 'PUT', {
+      ...payload, refNo: '', updatedAt: created.data.updatedAt,
+    });
+    assert.equal(updated.status, 200, JSON.stringify(updated.data));
+    assert.equal(updated.data.refNo, null);
+    const confirmed = await request(`/ar/receipt-vouchers/${created.data.id}/confirm`, 'POST', { updatedAt: updated.data.updatedAt });
+    assert.equal(confirmed.status, 200, JSON.stringify(confirmed.data));
+    assert.equal(confirmed.data.refNo, null);
+    const cancelled = await request(`/ar/receipt-vouchers/${created.data.id}/cancel`, 'POST', {
+      updatedAt: confirmed.data.updatedAt, reason: 'Restore balance after optional reference test',
+    });
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.data));
+    assert.equal(state.invoices[0].outstandingAmount, 1000);
+  }
   for (const field of ['status', 'lifecycleVersion', 'customerId']) {
     const row = state.invoices[0], before = row[field]; row[field] = field === 'status' ? 'draft' : field === 'lifecycleVersion' ? 0 : 'other';
     assert.equal((await request(undefined, 'POST', payload)).status, field === 'customerId' ? 400 : 409); state.invoices[0][field] = before;

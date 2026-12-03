@@ -98,7 +98,7 @@ test("RV cheque hydration and print retain bank, leading-zero cheque number and 
     assert.ok(model.receiptBanks.includes(bank));
   }
 });
-test("RV form offers cheque and bank dropdown while preserving a saved bank outside the list", () => {
+test("RV form keeps transfer reference optional and cheque details required while preserving a saved bank", () => {
     let cursor = 0;
     const saved = { ...model.newReceipt(), paymentMethod: "cheque", bankName: "Saved bank",
       chequeNo: "000123", chequeDate: "2026-11-02", lifecycleVersion: 1, status: "draft" };
@@ -108,7 +108,7 @@ test("RV form offers cheque and bank dropdown while preserving a saved bank outs
         return React.useState(index === 1 || index === 3 ? saved : initial === true ? false : initial);
       } },
       "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
-      "next/navigation": { useRouter: () => ({ push() {} }) }, "@/lib/api": {}, "@/lib/account-customers": {},
+      "next/navigation": { useRouter: () => ({ push() {} }) }, "@/lib/api": {}, "@/lib/account-customers": load(["lib", "account-customers.ts"]),
       "@/lib/receipt-voucher": model, "@/lib/accounting-date": dates,
       "@/components/accounting-access-provider": { useAccountingAccess: () => ({}) },
       "@/lib/accounting-access": { canUseAccounting: () => true },
@@ -123,4 +123,9 @@ test("RV form offers cheque and bank dropdown while preserving a saved bank outs
     assert.match(html, /เลขที่เช็ค<input required=""/);
     assert.match(html, /วันที่บนเช็ค<input required=""/);
     assert.doesNotMatch(html, /ธนาคารที่รับเงิน<input/);
+    saved.paymentMethod = "transfer";
+    cursor = 0;
+    const transfer = renderToStaticMarkup(React.createElement(ReceiptVouchers, { mode: "edit", recordId: "rv" }));
+    assert.match(transfer, /เลขอ้างอิงโอน \(ไม่บังคับ\)<input maxLength="100"/);
+    assert.doesNotMatch(transfer, /เลขอ้างอิงโอน[^<]*<input required/);
 });

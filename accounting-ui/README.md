@@ -37,6 +37,12 @@ Billing note and receipt voucher forms load the document and customer choices
 concurrently. View/list pages do not load these form-only choices, and failed or
 cancelled loads do not apply partially loaded document data.
 
+Customer branch dropdowns in SO, Invoice, billing note and receipt voucher forms
+show `branch code - address` in their searchable options and only the branch code
+after selection. The address uses the branch's billing address, then shared or
+first available address; missing addresses show `-`. Existing document snapshots
+and address/contact autofill behavior are preserved.
+
 ## Date entry
 
 ### Document viewing and printing
@@ -1216,7 +1222,8 @@ list. New/view/edit routes are `/ar/receipts/new`, `/ar/receipts/:id` and
   fee**. Debt 1,000 / cash 960 / WHT 30 / fee 10 closes 1,000. The API validates
   exact satang, current Invoice balance and remaining billed portion, then sums
   headers. No overpayment, advance, percentage calculation or cheque processing.
-- Cash, transfer and cheque are supported. Transfer requires bank name/reference;
+- Cash, transfer and cheque are supported. Transfer requires a bank name; its
+  reference number is optional (up to 100 characters), including on confirmation.
   cheque requires bank name, cheque number and a valid cheque date (postdated
   cheques are allowed). Bank entry uses a dropdown of Thai commercial banks,
   government banks and foreign branches; saved bank names outside the list

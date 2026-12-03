@@ -52,7 +52,7 @@ async function receiptData(tx, body, previous, strictLinks = false) {
   const paymentMethod = body.paymentMethod;
   if (!['cash', 'transfer', 'cheque'].includes(paymentMethod)) invalid('วิธีรับเงินต้องเป็นเงินสด โอนเงิน หรือเช็ค');
   const bankName = limited(body.bankName, 'ธนาคาร', 100, paymentMethod !== 'cash');
-  const refNo = limited(body.refNo, 'เลขอ้างอิงโอน', 100, paymentMethod === 'transfer');
+  const refNo = limited(body.refNo, 'เลขอ้างอิงโอน', 100);
   const chequeNo = paymentMethod === 'cheque' ? limited(body.chequeNo, 'เลขที่เช็ค', 100, true) : null;
   const chequeDate = paymentMethod === 'cheque' ? documentDate(body.chequeDate, 'วันที่บนเช็ค', true) : null;
   const whtCertificateNo = limited(body.whtCertificateNo, 'เลขหนังสือรับรองหัก ณ ที่จ่าย', 100);

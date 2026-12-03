@@ -127,7 +127,7 @@ test("SO-linked Draft and eligible confirmed Invoices allow edits while confirme
       useState(initial) {
         const index = cursor++;
         const value = index === 1 ? saved : index === 2 ? false : index === 3 ? invoices.invoiceForm(saved)
-          : index === 4 ? [{ id: "customer", code: "C1", name: "Customer", branches: [{ id: "branch", name: "Branch" }] }]
+          : index === 4 ? [{ id: "customer", code: "C1", name: "Customer", branches: [{ id: "branch", code: "00001", name: "Branch", addresses: [{ kind: "both", address: "Branch address" }] }] }]
           : initial === true ? false : initial;
         const [state] = React.useState(value);
         if (index === 3) currentForm = state;
@@ -181,6 +181,12 @@ test("SO-linked Draft and eligible confirmed Invoices allow edits while confirme
     assert.equal(currentForm.workOrderId, null);
     assert.equal(currentForm.updatedAt, "revision");
     assert.equal(currentForm.items, beforeClear.items);
+    const branchSelect = selectors.find(item => item.label === "สาขาลูกค้า");
+    assert.equal(branchSelect.options[1].label, "00001 - Branch address");
+    branchSelect.onChange("branch");
+    assert.equal(currentForm.customerBranchId, "branch");
+    assert.equal(currentForm.customerBranch, "00001");
+    assert.equal(currentForm.address, "Branch address");
   }
   saved.status = "approved";
   cursor = 0;

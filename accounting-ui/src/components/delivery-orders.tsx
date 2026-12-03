@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { AccountingLookupApi, AccountingSettingsApi, ArApi } from "@/lib/api";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
 import { canUseAccounting } from "@/lib/accounting-access";
-import { branchDefaults, type AccountCustomer } from "@/lib/account-customers";
+import { branchDefaults, customerBranchOptions, type AccountCustomer } from "@/lib/account-customers";
 import { formatAccountingDate, formatAccountingDateTime, parseAccountingDate } from "@/lib/accounting-date";
 import {
   deliveryOrderStatus, newDeliveryOrder, deliveryOrderAmounts,
@@ -212,18 +212,18 @@ export function DeliveryOrders({ mode = "list", recordId }: { mode?: "list" | "n
                 options={customers.map(customer => ({ value: customer.id, label: `${customer.code || ""} — ${customer.name}` }))}
                 onChange={chooseCustomer} />
               <div>
-                <label>สาขาลูกค้า<select className={control} value={form.customerBranchId || ""} onChange={event => {
+                <SearchableSelect label="สาขาลูกค้า" value={form.customerBranchId || ""} selectedLabel={selectedCustomer?.branches.find(branch => branch.id === form.customerBranchId)?.code ?? form.customerBranch}
+                  placeholder="เลือกสาขาลูกค้า" searchPlaceholder="พิมพ์รหัสสาขา / ที่อยู่"
+                  options={[{ value: "", label: "ข้อมูลสาขาบนเอกสาร" }, ...customerBranchOptions(selectedCustomer?.branches ?? [])]}
+                  onChange={id => {
                   if (!selectedCustomer) return;
-                  if (!event.target.value) { setForm(previous => ({ ...previous, customerBranchId: "" })); return; }
-                  const branch = selectedCustomer.branches.find(branch => branch.id === event.target.value);
+                  if (!id) { setForm(previous => ({ ...previous, customerBranchId: "" })); return; }
+                  const branch = selectedCustomer.branches.find(branch => branch.id === id);
                   setForm(previous => ({
-                    ...previous, ...branchDefaults(selectedCustomer, event.target.value),
+                    ...previous, ...branchDefaults(selectedCustomer, id),
                     customerTel: branch?.tel ?? selectedCustomer.tel ?? "", customerFax: branch?.fax ?? selectedCustomer.fax ?? "",
                   }));
-                }}>
-                  <option value="">ข้อมูลสาขาบนเอกสาร</option>
-                  {selectedCustomer?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.code} — {branch.name}</option>)}
-                </select></label>
+                }} />
                 <label className="mt-2 block">รหัสสาขาบนเอกสาร<input className={control} value={form.customerBranch} readOnly={Boolean(form.customerBranchId)} onChange={event => setForm(previous => ({ ...previous, customerBranch: event.target.value }))} /></label>
               </div>
               <label>ผู้รับสินค้า<input className={control} value={form.receiver} onChange={event => setForm(previous => ({ ...previous, receiver: event.target.value }))} /></label>
