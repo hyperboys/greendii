@@ -82,7 +82,10 @@ test("CN sample-based print paginates each line once and final totals once witho
   for (let i = 0; i < 25; i++) assert.equal((html.match(new RegExp(`UNIQUE-${i}-END`, "g")) || []).length, 1);
   assert.equal((html.match(/13,209\.87/g) || []).length, 1);
   for (const text of ["เลขที่ใบกำกับเดิม", "มูลค่าตามเอกสารเดิม", "มูลค่าที่ถูกต้อง", "ภาษีมูลค่าเพิ่ม 7%", "ผู้มีอำนาจลงนาม", "Snapshot customer", "25/10/2569"]) assert.ok(html.includes(text), text);
-  assert.doesNotMatch(html, /ยังคงเป็นทรัพย์สินของผู้ขาย|ได้รับสินค้าตามรายการ|ผู้จ่ายของ|<img/);
+  assert.match(html, /<img[^>]*class="cn-company-logo"[^>]*src="\/logo\.jpg"/);
+  assert.match(html, /<strong>รหัสลูกค้า<\/strong><span/);
+  assert.match(html, /<strong>เลขประจำตัวผู้เสียภาษี<\/strong><span/);
+  assert.doesNotMatch(html, /ยังคงเป็นทรัพย์สินของผู้ขาย|ได้รับสินค้าตามรายการ|ผู้จ่ายของ/);
   const centsDoc = { ...doc, originalBeforeVat: 100000, correctedBeforeVat: 99799.90, amountBeforeVat: 200.10 };
   const centsHtml = renderToStaticMarkup(React.createElement(CreditNoteDocument, { document: centsDoc, company: {} }));
   assert.doesNotMatch(centsHtml, /ยอดลดก่อน VAT ที่ยืนยันก่อนใบนี้ 0.00/);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { formatAccountingDocumentDate as formatAccountingDate } from "@/lib/accounting-date";
 import type { PurchaseOrderCompanySettings } from "@/lib/accounting-purchase-orders";
 import type { CreditLine, CreditNote } from "@/lib/credit-note";
@@ -26,7 +27,7 @@ export function CreditNoteDocument({ document: doc, company, onReady }: {
       if (!current || !root.current) return;
       let overflow = false;
       for (const field of Array.from(root.current.querySelectorAll<HTMLElement>("[data-cn-fit]"))) {
-        for (let size = field.tagName === "H1" ? 15 : 10; size >= 7; size -= 0.5) {
+        for (let size = field.tagName === "H1" ? 17 : 11; size >= 7; size -= 0.5) {
           field.style.fontSize = `${size}pt`;
           if (field.scrollHeight <= field.clientHeight + 1 && field.scrollWidth <= field.clientWidth + 1) break;
         }
@@ -48,11 +49,29 @@ export function CreditNoteDocument({ document: doc, company, onReady }: {
       const last = page === pages.length - 1;
       return <article className="cn-paper" key={page}>
         <p className="cn-page-no">หน้า {page + 1} / {pages.length}</p>
-        <header className="cn-company"><h1 data-cn-fit>{company.companyName || ""}</h1><p data-cn-fit>{company.address || ""}</p><p data-cn-fit>โทร. {company.tel || ""}　เลขประจำตัวผู้เสียภาษี {company.taxId || ""}</p></header>
-        <div className="cn-title"><h2>ใบลดหนี้</h2><div><p data-cn-fit>เลขที่　{doc.cnNo}</p><p>วันที่　{formatAccountingDate(doc.cnDate)}</p></div></div>
+        <header className="cn-company">
+          <Image unoptimized loading="eager" width={160} height={90} src="/logo.jpg" alt="โลโก้บริษัท" className="cn-company-logo" />
+          <div className="cn-company-details">
+            <h1 data-cn-fit>{company.companyName || ""}</h1>
+            <p data-cn-fit>{company.address || ""}</p>
+            <p data-cn-fit>โทร. {company.tel || ""}　เลขประจำตัวผู้เสียภาษี {company.taxId || ""}</p>
+          </div>
+        </header>
+        <div className="cn-title"><h2>ใบลดหนี้</h2><div><p><strong>เลขที่</strong><span data-cn-fit>{doc.cnNo}</span></p><p><strong>วันที่</strong><span>{formatAccountingDate(doc.cnDate)}</span></p></div></div>
         <section className="cn-info">
-          <div><p data-cn-fit>รหัสลูกค้า　{doc.customerCode || ""}</p><p className="cn-name" data-cn-fit>นามผู้ซื้อ　{doc.customerName || doc.customer?.name || ""}</p><p className="cn-address" data-cn-fit>ที่อยู่　{doc.address || ""}</p></div>
-          <div><p data-cn-fit>เลขประจำตัวผู้เสียภาษี　{doc.taxId || ""}</p><p data-cn-fit>สาขา　{doc.customerBranch || ""}</p><p data-cn-fit>เลขที่ใบกำกับเดิม　{doc.invoiceNo || doc.invoice?.ivNo}</p><p>ลงวันที่　{formatAccountingDate(doc.invoiceDate)}</p><p className="cn-reason" data-cn-fit>สาเหตุ　{doc.reason}</p><p data-cn-fit>ชื่อผู้ติดต่อ　{doc.contactPerson}</p></div>
+          <div className="cn-customer-info">
+            <p className="cn-info-row"><strong>รหัสลูกค้า</strong><span data-cn-fit>{doc.customerCode || ""}</span></p>
+            <p className="cn-info-row cn-name"><strong>นามผู้ซื้อ</strong><span data-cn-fit>{doc.customerName || doc.customer?.name || ""}</span></p>
+            <p className="cn-info-row cn-address"><strong>ที่อยู่</strong><span data-cn-fit>{doc.address || ""}</span></p>
+          </div>
+          <div className="cn-document-info">
+            <p className="cn-info-row"><strong>เลขประจำตัวผู้เสียภาษี</strong><span data-cn-fit>{doc.taxId || ""}</span></p>
+            <p className="cn-info-row"><strong>สาขา</strong><span data-cn-fit>{doc.customerBranch || ""}</span></p>
+            <p className="cn-info-row"><strong>เลขที่ใบกำกับเดิม</strong><span data-cn-fit>{doc.invoiceNo || doc.invoice?.ivNo}</span></p>
+            <p className="cn-info-row"><strong>ลงวันที่</strong><span>{formatAccountingDate(doc.invoiceDate)}</span></p>
+            <p className="cn-info-row cn-reason"><strong>สาเหตุ</strong><span data-cn-fit>{doc.reason}</span></p>
+            <p className="cn-info-row"><strong>ชื่อผู้ติดต่อ</strong><span data-cn-fit>{doc.contactPerson}</span></p>
+          </div>
         </section>
         {doc.status !== "approved" && <p className="cn-watermark">ตัวอย่าง / ไม่ใช่ใบลดหนี้ยืนยัน</p>}
         <table className="cn-lines">
@@ -81,34 +100,44 @@ export function CreditNoteDocument({ document: doc, company, onReady }: {
 }
 export function CreditPrintStyles({ allowed }: { allowed: boolean }) {
   return <style jsx global>{`
-    #cn-print-doc { width:210mm; margin:0 auto; color:black; background:white; font:10pt/1.35 Tahoma,Arial,sans-serif; }
+    #cn-print-doc { width:210mm; margin:0 auto; color:black; background:white; font:11pt/1.35 var(--font-body),sans-serif; }
     #cn-print-doc * { box-sizing:border-box; }
     .cn-paper { width:210mm; height:296mm; padding:8mm; position:relative; background:white; break-after:page; }
     .cn-paper:last-child { break-after:auto; } .cn-page-no { height:5mm; text-align:right; font-size:8pt; }
-    .cn-company { height:27mm; text-align:center; } .cn-company h1 { height:10mm; font-size:15pt; font-weight:bold; }
-    .cn-company p { height:7mm; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .cn-title { display:grid; grid-template-columns:1fr 65mm; gap:3mm; height:22mm; align-items:center; }
-    .cn-title h2 { text-align:center; font-size:22pt; font-weight:bold; }
-    .cn-title > div { border:1px solid black; border-radius:2mm; padding:2mm; } .cn-title p { height:7mm; }
+    .cn-company { position:relative; height:27mm; padding:0 40mm; text-align:center; }
+    .cn-company-logo { position:absolute; left:0; top:0; width:34mm; height:23mm; object-fit:contain; }
+    .cn-company-details h1 { height:9mm; font-size:17pt; font-weight:bold; }
+    .cn-company-details p { height:7mm; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .cn-title { position:relative; display:flex; height:22mm; align-items:center; justify-content:center; }
+    .cn-title h2 { font-size:22pt; font-weight:bold; }
+    .cn-title > div { position:absolute; right:0; top:1mm; width:65mm; border:1px solid black; border-radius:2mm; padding:1mm 2mm; }
+    .cn-title p { display:grid; grid-template-columns:13mm minmax(0,1fr); height:8mm; align-items:center; }
+    .cn-title strong { font-weight:normal; } .cn-title span { min-width:0; overflow-wrap:anywhere; }
     .cn-info { display:grid; grid-template-columns:1fr 1fr; height:47mm; }
     .cn-info > div { border:1px solid black; border-radius:2mm; padding:2mm; min-width:0; }
-    .cn-info p { height:6mm; overflow-wrap:anywhere; white-space:pre-wrap; }
-    .cn-info .cn-name { height:10mm; } .cn-info .cn-address { height:22mm; } .cn-info .cn-reason { height:10mm; }
+    .cn-info > div + div { border-left:0; border-top-left-radius:0; border-bottom-left-radius:0; }
+    .cn-info-row { display:grid; grid-template-columns:34mm minmax(0,1fr); column-gap:1mm; min-height:6mm; overflow-wrap:anywhere; }
+    .cn-customer-info .cn-info-row { grid-template-columns:19mm minmax(0,1fr); }
+    .cn-info-row strong { font-weight:600; }
+    .cn-info-row span { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .cn-info .cn-name { min-height:10mm; }
+    .cn-info .cn-address { min-height:22mm; }
+    .cn-info .cn-reason { min-height:10mm; }
     .cn-watermark { position:absolute; top:6mm; left:8mm; font-size:8pt; }
-    .accounting-shell table.cn-lines { width:100%; min-width:0; border-collapse:collapse; table-layout:fixed; font-size:9pt; }
+    .accounting-shell table.cn-lines { width:100%; min-width:0; border-collapse:collapse; table-layout:fixed; font-size:10pt; }
     .cn-lines th,.cn-lines td { border-left:1px solid black; border-right:1px solid black; padding:1mm; }
-    .cn-lines th { border-top:1px solid black; border-bottom:1px solid black; height:9mm; }
+    .cn-lines th { border-top:1px solid black; border-bottom:1px solid black; height:9mm; background:#f3f4f6; }
     .cn-lines td { height:8mm; text-align:right; } .cn-lines td:nth-child(-n+2) { text-align:left; }
     .cn-lines td div { height:6mm; overflow-wrap:anywhere; white-space:pre-wrap; }
     .cn-lines .cn-filler td { height:inherit; } .cn-lines tbody { border-bottom:1px solid black; }
     .cn-summary { display:grid; grid-template-columns:1fr 85mm; height:40mm; border-left:1px solid black; border-bottom:1px solid black; }
     .cn-summary > div { border-right:1px solid black; min-width:0; min-height:0; }
     .cn-remark { height:40mm; padding:2mm; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .cn-summary p { height:7mm; display:grid; grid-template-columns:1fr 31mm; border-bottom:1px solid black; font-size:9pt; align-items:center; }
+    .cn-summary p { height:7mm; display:grid; grid-template-columns:1fr 31mm; border-bottom:1px solid black; font-size:10pt; align-items:center; }
     .cn-summary span { padding:1mm; } .cn-summary strong { height:6mm; text-align:right; padding:1mm; border-left:1px solid black; }
     .cn-summary small { font-size:8pt; } .cn-policy { height:7mm; font-size:8pt; padding-top:2mm; }
     .cn-signatures { display:grid; grid-template-columns:repeat(3,1fr); gap:1mm; height:24mm; }
-    .cn-signatures > div { border:1px solid black; border-radius:2mm; padding:2mm; text-align:center; min-width:0; font-size:9pt; }
+    .cn-signatures > div { border:1px solid black; border-radius:2mm; padding:2mm; text-align:center; min-width:0; font-size:10pt; }
     .cn-signatures p { height:6mm; overflow-wrap:anywhere; } .cn-signatures span { display:block; height:5mm; border-bottom:1px solid black; margin:0 5mm 1mm; }
     @media print {
       @page { size:A4 portrait; margin:0; }

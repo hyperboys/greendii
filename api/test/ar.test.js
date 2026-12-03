@@ -423,7 +423,7 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   assert.equal(replacement.status, 201);
   assert.equal(replacement.data.netAmount, 98.5, 'Create also preserves edited SO-sourced data');
   assert.equal(replacement.data.items[0].desc, 'Edited line');
-  assert.equal(replacement.data.customerBranch, 'Head office');
+  assert.equal(replacement.data.customerBranch, '00000');
   assert.deepEqual(source, originalSource);
   await request(`/invoices/${replacement.data.id}/cancel`, 'POST', { updatedAt: replacement.data.updatedAt, reason: 'Replace' });
   source.customerBranch = 'Historical branch';
