@@ -289,7 +289,14 @@ test('Concurrent commission transitions serialize and released work can be claim
       workOrder: {
         findUnique: async () => ({ ...state.work }),
         findUniqueOrThrow: async () => ({ ...state.work }),
-        findMany: async () => [{ ...state.work }],
+        findMany: async ({ where }) => {
+          const excludedStatus = where.commissionRequestDetails.none.commissionRequest.is.status.not;
+          const hasNonCancelledRequest = state.details.some(detail => {
+            const request = state.requests.find(item => item.id === detail.commissionRequestId);
+            return detail.workId === state.work.id && request && request.status !== excludedStatus;
+          });
+          return hasNonCancelledRequest ? [] : [{ ...state.work }];
+        },
         update: async ({ data }) => ({ ...update(state.work, data) }),
       },
       commissionRequest: {
@@ -323,9 +330,12 @@ test('Concurrent commission transitions serialize and released work can be claim
         } : null,
       },
       commissionRequestDetail: {
-        findFirst: async ({ where }) => state.details.find(detail => detail.workId === where.workId
-          && where.lineStatus.in.includes(detail.lineStatus)
-          && (!where.commissionRequestId || detail.commissionRequestId !== where.commissionRequestId.not)) || null,
+        findFirst: async ({ where }) => state.details.find(detail => {
+          if (detail.workId !== where.workId) return false;
+          if (where.commissionRequestId && detail.commissionRequestId === where.commissionRequestId.not) return false;
+          const request = state.requests.find(item => item.id === detail.commissionRequestId);
+          return request && request.status !== where.commissionRequest.is.status.not;
+        }) || null,
         findMany: async ({ where }) => state.details.filter(detail => detail.commissionRequestId === where.commissionRequestId
           && (!where.lineStatus || detail.lineStatus === where.lineStatus)).map(detail => ({ ...detail })),
         update: async ({ where, data }) => ({ ...update(state.details.find(detail => detail.id === where.id), data) }),
@@ -403,23 +413,26 @@ test('Concurrent commission transitions serialize and released work can be claim
     assert.deepEqual((await (await call('/approval-config', 'sale', 'sales', {}, 'GET')).json()).stages,
       [['sale_mgr', 'admin_mgr'], ['director']]);
     const first = await create();
+    assert.deepEqual(await (await call('/eligible-works', 'sale', 'sales', {}, 'GET')).json(), []);
+    assert.equal((await call('', 'sale', 'sales', { workIds: ['wo'] })).status, 409);
+    assert.equal((await call(`/${first}/cancel`, 'sale', 'sales')).status, 200);
+    assert.equal((await (await call('/eligible-works', 'sale', 'sales', {}, 'GET')).json()).length, 1);
     const second = await create();
-    const submits = await Promise.all([first, second].map(id => call(`/${id}/submit`, 'sale', 'sales')));
-    assert.deepEqual(submits.map(response => response.status).sort(), [200, 409]);
+    const submits = await Promise.all([second, second].map(id => call(`/${id}/submit`, 'sale', 'sales')));
+    assert.deepEqual(submits.map(response => response.status).sort(), [200, 400]);
     assert.equal(state.work.commissionReservedAmount.toString(), '65175');
     const active = state.requests.find(request => request.status === 'IN_REVIEW');
     assert.equal((await call(`/${active.id}/reject`, 'director', 'director', { rowVersion: active.rowVersion, comment: 'x' })).status, 403);
-    assert.equal((await call(`/${active.id}/reject`, 'manager', 'sale_mgr', { rowVersion: active.rowVersion, comment: 'x' })).status, 200);
-    assert.equal(state.work.commissionReservedAmount.toString(), '0');
-    const cancelled = await create();
-    assert.equal((await call(`/${cancelled}/submit`, 'sale', 'sales')).status, 200);
-    state.details.push({ id: 'unreserved', commissionRequestId: cancelled, workId: 'wo', lineStatus: 'DRAFT', commissionAmount: money('50') });
+    assert.equal((await call(`/${active.id}/return`, 'manager', 'sale_mgr', { rowVersion: active.rowVersion, comment: 'แก้ไข' })).status, 200);
+    assert.equal(state.work.commissionReservedAmount.toString(), '65175');
+    assert.deepEqual(await (await call('/eligible-works', 'sale', 'sales', {}, 'GET')).json(), []);
     const cancellations = await Promise.all([
-      call(`/${cancelled}/cancel`, 'sale', 'sales'),
-      call(`/${cancelled}/cancel`, 'sale', 'sales'),
+      call(`/${second}/cancel`, 'sale', 'sales'),
+      call(`/${second}/cancel`, 'sale', 'sales'),
     ]);
     assert.deepEqual(cancellations.map(response => response.status).sort(), [200, 400]);
     assert.equal(state.work.commissionReservedAmount.toString(), '0');
+    assert.equal((await (await call('/eligible-works', 'sale', 'sales', {}, 'GET')).json()).length, 1);
     const customFlow = [['project_mgr', 'procurement'], ['sales'], ['director']];
     assert.equal((await call('/approval-config', 'sale', 'sales', { stages: customFlow }, 'PUT')).status, 403);
     assert.equal((await call('/approval-config', 'admin', 'admin', { stages: [['unknown']] }, 'PUT')).status, 400);

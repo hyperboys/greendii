@@ -119,17 +119,26 @@ export default function CommissionDetailPage() {
 
   const canEdit = ['DRAFT', 'RETURNED'].includes(doc.status) && doc.saleUserId === user?.id
   const canApproveStep = canApproveCommission(doc, user)
+  const printCommission = () => {
+    const originalTitle = document.title
+    document.title = doc.requestNo
+    try {
+      window.print()
+    } finally {
+      document.title = originalTitle
+    }
+  }
 
   return (
     <>
-    <div className="max-w-5xl mx-auto space-y-5">
+    <div className="commission-screen-content max-w-5xl mx-auto space-y-5">
       <div className="flex items-center gap-3">
         <button onClick={() => router.push('/commissions')} className="p-1.5 rounded-lg hover:bg-gray-200"><ArrowLeft size={18} /></button>
         <div className="flex-1">
           <h2 className="page-title">{doc.requestNo}</h2>
           <p className="page-sub">สถานะ {doc.status} · Approval Step {doc.currentApprovalStep}</p>
         </div>
-        <button className="btn-secondary flex items-center gap-2" onClick={() => window.print()}><Printer size={16} />พิมพ์เอกสาร Commission</button>
+        <button className="btn-secondary flex items-center gap-2" onClick={printCommission}><Printer size={16} />พิมพ์เอกสาร Commission</button>
       </div>
 
       <div className="card p-5">

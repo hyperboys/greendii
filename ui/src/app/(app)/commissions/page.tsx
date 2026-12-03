@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CommissionsAPI, CommissionReportsAPI, downloadBlob } from '@/lib/api'
+import { useRouter } from 'next/navigation'
+import { CommissionsAPI } from '@/lib/api'
 import type { CommissionRequest, WorkOrder } from '@/types'
 import toast from 'react-hot-toast'
 import { BadgeDollarSign, Loader2, Send } from 'lucide-react'
@@ -9,14 +10,12 @@ import { useAuthStore } from '@/store/auth'
 import { canApproveCommission } from '@/lib/commissionApproval'
 
 export default function CommissionsPage() {
+  const router = useRouter()
   const [works, setWorks] = useState<Array<WorkOrder & { poAmount: string; minAmount: string; commissionAmount: string; remainingCommission: string }>>([])
   const [requests, setRequests] = useState<CommissionRequest[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
-  const [reportMonth, setReportMonth] = useState('')
-  const [reportSaleId, setReportSaleId] = useState('')
-  const [report, setReport] = useState<{ totalRequests: number; totalAmount: number | string; paidAmount: number | string; byStatus?: Record<string, number>; bySale?: Record<string, number | string>; byMonth?: Record<string, number | string> } | null>(null)
   const { user } = useAuthStore()
 
   const load = async () => {
@@ -28,8 +27,6 @@ export default function CommissionsPage() {
       ])
       setWorks(eligible)
       setRequests(Array.isArray(list) ? list : [])
-      const summary = await CommissionReportsAPI.summary({ month: reportMonth || undefined, saleId: reportSaleId || undefined })
-      setReport(summary)
     } catch (error) {
       toast.error(String(error))
     } finally {
@@ -59,23 +56,6 @@ export default function CommissionsPage() {
 
   const toggle = (id: string) => {
     setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id])
-  }
-
-  const refreshReport = async () => {
-    try {
-      setReport(await CommissionReportsAPI.summary({ month: reportMonth || undefined, saleId: reportSaleId || undefined }))
-    } catch (error) {
-      toast.error(String(error))
-    }
-  }
-
-  const exportReport = async () => {
-    try {
-      const blob = await CommissionReportsAPI.exportCsv({ month: reportMonth || undefined, saleId: reportSaleId || undefined })
-      downloadBlob(blob, 'commission-report.csv')
-    } catch (error) {
-      toast.error(String(error))
-    }
   }
 
   const formatMoney = (value: number | string | null | undefined) =>
@@ -121,25 +101,6 @@ export default function CommissionsPage() {
         </div>
       ) : (
         <>
-          <div className="card p-5">
-            <div className="flex flex-wrap items-end gap-3 mb-4">
-              <label className="text-sm">เดือน
-                <input className="input mt-1" type="month" value={reportMonth} onChange={event => setReportMonth(event.target.value)} />
-              </label>
-              <label className="text-sm">Sale ID
-                <input className="input mt-1" value={reportSaleId} onChange={event => setReportSaleId(event.target.value)} />
-              </label>
-              <button className="btn-secondary" onClick={refreshReport}>ดูรายงาน</button>
-              <button className="btn-secondary" onClick={exportReport}>Export CSV</button>
-            </div>
-            {report && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                <div>จำนวนใบเบิก: <b>{report.totalRequests}</b></div>
-                <div>ยอดรวม: <b>฿{formatMoney(report.totalAmount)}</b></div>
-                <div>จ่ายแล้ว: <b>฿{formatMoney(report.paidAmount)}</b></div>
-              </div>
-            )}
-          </div>
           <div className="card p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold text-gray-800">Work พร้อมเบิก</h3>
@@ -187,7 +148,14 @@ export default function CommissionsPage() {
                   <thead><tr><th>เลขที่</th><th>วันที่</th><th>Sale</th><th className="text-right">ยอดรวม</th><th>สถานะ</th></tr></thead>
                   <tbody>
                     {requests.map(request => (
-                      <tr key={request.id}>
+                      <tr
+                        key={request.id}
+                        className="cursor-pointer"
+                        onClick={event => {
+                          if (event.target instanceof Element && event.target.closest('a, button')) return
+                          router.push(`/commissions/${request.id}`)
+                        }}
+                      >
                         <td><a className="font-mono text-xs font-semibold text-green-dark underline" href={`/commissions/${request.id}`}>{request.requestNo}</a></td>
                         <td>{new Date(request.requestDate).toLocaleDateString('th-TH')}</td>
                         <td>{request.saleUser?.fullName || '-'}</td>

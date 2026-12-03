@@ -31,11 +31,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (user?.mustChangePassword) return null
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="app-layout flex h-screen overflow-hidden bg-gray-50">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="flex flex-col flex-1 overflow-hidden min-w-0">
+      <div className="app-layout-content flex flex-col flex-1 overflow-hidden min-w-0">
         <Header onMenuClick={() => setSidebarOpen(o => !o)} />
-        <main className={`flex-1 overflow-y-auto ${isDashboard ? 'p-3 sm:p-4 md:p-5 lg:p-6' : 'p-3 sm:p-4 md:p-6 lg:p-8'}`}>
+        <main className={`app-layout-main flex-1 overflow-y-auto ${isDashboard ? 'p-3 sm:p-4 md:p-5 lg:p-6' : 'p-3 sm:p-4 md:p-6 lg:p-8'}`}>
           <div className={isDashboard ? 'w-full' : 'max-w-[1600px] mx-auto w-full'}>
             {children}
           </div>

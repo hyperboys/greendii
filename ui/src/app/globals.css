@@ -486,11 +486,29 @@
   }
 }
 
+@font-face {
+  font-family: 'Commission Cordia New';
+  src: url('/fonts/CordiaNew.ttf') format('truetype');
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: 'Commission Cordia New';
+  src: url('/fonts/CordiaNew-Bold.ttf') format('truetype');
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: 'Commission Brush Script';
+  src: url('/fonts/BRUSHSCI.TTF') format('truetype');
+}
+
 .commission-print {
   page: commission-landscape;
   color: #000;
-  font-family: var(--font-body), Arial, sans-serif;
-  font-size: 8pt;
+  font-family: 'Commission Cordia New', 'Sarabun', 'Noto Sans Thai', sans-serif;
+  font-size: 10pt;
+  line-height: 1.15;
 }
 
 .commission-print-page {
@@ -524,6 +542,7 @@
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
+  font: inherit;
 }
 
 .commission-cover-table th,
@@ -544,7 +563,16 @@
 
 .commission-cover-table td {
   height: 5.3mm;
+  padding: 0.3mm 1mm;
   overflow-wrap: anywhere;
+}
+
+.commission-cover-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .commission-cover-no { width: 4%; }
@@ -566,23 +594,26 @@
 
 .commission-cover-bottom {
   display: flex;
-  flex: 1;
-  flex-direction: column;
+  flex: 0 0 auto;
+  align-items: flex-end;
   justify-content: space-between;
+  gap: 8mm;
   padding: 4mm 8mm 2mm;
 }
 
 .commission-payment-summary {
   display: grid;
-  gap: 1.5mm;
+  gap: 1mm;
 }
 
-.commission-note { margin-top: 2mm; }
+.commission-payment-summary > div:nth-of-type(2) { margin-top: 4mm; }
+.commission-note { margin-top: 4mm; }
 
 .commission-signatures {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 25mm;
+  gap: 15mm;
+  flex: 0 0 62%;
   text-align: center;
 }
 
@@ -594,8 +625,11 @@
 
 .commission-signature-line {
   width: 58mm;
-  margin-bottom: 2mm;
+  min-height: 5mm;
   border-bottom: 0.25mm dotted #222;
+  font-family: 'Commission Brush Script', cursive;
+  font-size: 14pt;
+  line-height: 1;
 }
 
 .commission-form-heading {
@@ -699,6 +733,32 @@
 }
 
 @media print {
+  .commission-screen-content {
+    display: none !important;
+  }
+
+  .app-layout,
+  .app-layout-content,
+  .app-layout-main,
+  .app-layout-main > div {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .app-layout-main {
+    padding: 0 !important;
+  }
+
+  .app-layout > aside,
+  .app-layout-content > header {
+    display: none !important;
+  }
+
   .print-sheet.commission-print {
     display: block !important;
     position: static !important;
@@ -714,13 +774,23 @@
   .commission-print-page {
     height: 198mm !important;
     min-height: 198mm !important;
-    page-break-after: always !important;
-    break-after: page !important;
-  }
-
-  .commission-print-page:last-child {
     page-break-after: auto !important;
     break-after: auto !important;
+  }
+
+  .commission-cover-page {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .commission-cover-bottom {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .commission-print-page + .commission-print-page {
+    page-break-before: always !important;
+    break-before: page !important;
   }
 
   .commission-cover-table thead,

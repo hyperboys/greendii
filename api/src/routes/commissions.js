@@ -28,6 +28,9 @@ const commissionAttachments = {
   select: { id: true, category: true, poAmount: true, uploadedAt: true },
   orderBy: [{ uploadedAt: 'desc' }, { id: 'asc' }],
 };
+const nonCancelledCommissionRequestDetail = {
+  commissionRequest: { is: { status: { not: 'CANCELLED' } } },
+};
 
 function invalid(message, status = 400) {
   const error = new Error(message);
@@ -123,7 +126,7 @@ router.get('/eligible-works', async (req, res, next) => {
       active: true,
       status: { not: 'cancelled' },
       salesId: req.user.id,
-      commissionRequestDetails: { none: { lineStatus: { in: ['RESERVED', 'APPROVED', 'PAID'] } } },
+      commissionRequestDetails: { none: nonCancelledCommissionRequestDetail },
     };
     if (req.query.woNo) where.woNo = { contains: String(req.query.woNo), mode: 'insensitive' };
     if (req.query.customerName) where.customerName = { contains: String(req.query.customerName), mode: 'insensitive' };
@@ -287,7 +290,7 @@ router.post('/', async (req, res, next) => {
         if (!rawWork) invalid('ไม่พบ Work Order');
         const work = withWorkOrderAmounts(rawWork);
         const claimed = await tx.commissionRequestDetail.findFirst({
-          where: { workId, lineStatus: { in: ['RESERVED', 'APPROVED', 'PAID'] } },
+          where: { workId, ...nonCancelledCommissionRequestDetail },
         });
         if (claimed) invalid(`Work ${work.woNo}: มีรายการเบิกที่ใช้สิทธิ์แล้ว`, 409);
         const eligibleError = commissionWorkIsEligible(work);
@@ -452,7 +455,7 @@ router.get('/:id', async (req, res, next) => {
         payments: { include: { paidBy: { select: { id: true, fullName: true, role: true } } } },
         attachments: true,
         approvalLogs: {
-          include: { approver: { select: { id: true, fullName: true, role: true } } },
+          include: { approver: { select: { id: true, fullName: true, role: true, signatureText: true } } },
           orderBy: { actedAt: 'asc' },
         },
       },
@@ -507,7 +510,7 @@ router.put('/:id', async (req, res, next) => {
         const calculation = calculateCommission(work.poAmount, work.minAmount, work.commissionRate);
         const oldDetail = request.details.find(detail => detail.workId === workId);
         const claimed = await tx.commissionRequestDetail.findFirst({
-          where: { workId, commissionRequestId: { not: request.id }, lineStatus: { in: ['RESERVED', 'APPROVED', 'PAID'] } },
+          where: { workId, commissionRequestId: { not: request.id }, ...nonCancelledCommissionRequestDetail },
         });
         if (claimed) invalid(`Work ${work.woNo}: มีรายการเบิกที่ใช้สิทธิ์แล้ว`, 409);
         const oldReserved = oldDetail?.lineStatus === 'RESERVED' ? money(oldDetail.commissionAmount) : money(0);
@@ -593,7 +596,7 @@ router.post('/:id/submit', async (req, res, next) => {
         if (!rawWork) invalid('ไม่พบ Work Order');
         const work = withWorkOrderAmounts(rawWork);
         const claimed = await tx.commissionRequestDetail.findFirst({
-          where: { workId: detail.workId, commissionRequestId: { not: request.id }, lineStatus: { in: ['RESERVED', 'APPROVED', 'PAID'] } },
+          where: { workId: detail.workId, commissionRequestId: { not: request.id }, ...nonCancelledCommissionRequestDetail },
         });
         if (claimed) invalid(`Work ${work.woNo}: มีรายการเบิกที่ใช้สิทธิ์แล้ว`, 409);
         if (work.salesId !== request.saleUserId) {

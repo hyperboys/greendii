@@ -1,5 +1,5 @@
-import type { CommissionRequest, CommissionRequestDetail } from '@/types'
-import { formatBangkokDate } from '@/lib/timezone'
+import type { ApprovalLog, CommissionRequest, CommissionRequestDetail } from '@/types'
+import { formatBangkokDate, formatBangkokDateTime } from '@/lib/timezone'
 
 interface PrintLine {
   description: string
@@ -53,10 +53,25 @@ const getMonthLabel = (value: string) =>
 const getDescription = (detail: CommissionRequestDetail) =>
   getLines(detail).map(line => line.description).filter(Boolean).join(', ') || '-'
 
+function getSignature(log?: ApprovalLog) {
+  const signature = log?.approver?.signatureText?.trim()
+  if (signature) return signature
+  const parts = log?.approver?.fullName?.trim().split(/\s+/) ?? []
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : parts[0] || ''
+}
+
 export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
   const details = doc.details ?? []
   const totalCommission = details.reduce((sum, detail) => sum + Number(detail.commissionAmount || 0), 0)
-  const blankCoverRows = Math.max(0, 20 - details.length)
+  const blankCoverRows = Math.max(0, 10 - details.length)
+  const logs = [...(doc.approvalLogs ?? [])].sort((a, b) => new Date(a.actedAt).getTime() - new Date(b.actedAt).getTime())
+  const submitIndex = logs.map(log => log.action).lastIndexOf('submit')
+  const submitLog = submitIndex >= 0 ? logs[submitIndex] : undefined
+  const saleSignatureLog = submitLog?.approverId === doc.saleUserId ? submitLog : undefined
+  const finalStep = doc.approvalFlowSnapshot?.length
+  const approvalLog = submitIndex >= 0 && finalStep && ['APPROVED', 'PAYABLE', 'PAID', 'ADJUSTED'].includes(doc.status)
+    ? logs.slice(submitIndex + 1).find(log => log.action === 'approve' && log.step === finalStep)
+    : undefined
 
   return (
     <div className="print-sheet commission-print">
@@ -101,9 +116,9 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
             {details.map((detail, index) => (
               <tr key={detail.id}>
                 <td className="commission-center">{index + 1}</td>
-                <td>{getDescription(detail)}</td>
-                <td>{detail.customerNameSnapshot}</td>
-                <td>{detail.projectNameSnapshot}</td>
+                <td><div className="commission-cover-clamp">{getDescription(detail)}</div></td>
+                <td><div className="commission-cover-clamp">{detail.customerNameSnapshot}</div></td>
+                <td><div className="commission-cover-clamp">{detail.projectNameSnapshot}</div></td>
                 <td className="commission-center">{detail.workNo}</td>
                 <td className="commission-number">{formatMoney(detail.minAmountSnapshot)}</td>
                 <td className="commission-number">{formatMoney(detail.poAmountSnapshot)}</td>
@@ -129,21 +144,13 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
         <div className="commission-cover-bottom">
           <div className="commission-payment-summary">
             <strong>สรุปรายการจ่ายเงิน</strong>
-            <div>1. ค่า Commission Sale ({doc.saleUser?.fullName || '-'}) ใช้บัตรประชาชน ____________________</div>
-            <div>1. ค่า Commission Customer ใช้บัตรประชาชน ____________________</div>
-            <div className="commission-note">หมายเหตุ: สรุปรายละเอียดการเบิกค่าคอมประจำเดือน {getMonthLabel(doc.requestDate)}</div>
+            <div>1. ค่า Commission Sale ({doc.saleUser?.fullName || '-'})<br />ใช้บัตรประชาชน</div>
+            <div>1. ค่า Commission Customer<br />ใช้บัตรประชาชน</div>
+            <div className="commission-note">หมายเหตุ :</div>
           </div>
           <div className="commission-signatures">
-            <div>
-              <span className="commission-signature-line" />
-              <strong>{doc.saleUser?.fullName || 'Sales'}</strong>
-              <span>Sales</span>
-            </div>
-            <div>
-              <span className="commission-signature-line" />
-              <strong>&nbsp;</strong>
-              <span>General Manager</span>
-            </div>
+            <CommissionSignature label="Sales" name={doc.saleUser?.fullName} log={saleSignatureLog} />
+            <CommissionSignature label="General Manager / ผู้อนุมัติขั้นสุดท้าย" name={approvalLog?.approver?.fullName} log={approvalLog} />
           </div>
         </div>
       </section>
@@ -155,11 +162,21 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
   )
 }
 
+function CommissionSignature({ label, name, log }: { label: string; name?: string; log?: ApprovalLog }) {
+  return (
+    <div>
+      <span className="commission-signature-line">{getSignature(log) || '\u00a0'}</span>
+      <strong>{name || '\u00a0'}</strong>
+      <span>{label}</span>
+      <span>{log ? formatBangkokDateTime(log.actedAt) : '\u00a0'}</span>
+    </div>
+  )
+}
+
 function CommissionFormPage({ doc, detail }: { doc: CommissionRequest; detail: CommissionRequestDetail }) {
   const work = detail.work
   const lines = getLines(detail)
   const poAmount = Number(detail.poAmountSnapshot || 0)
-  const minAmount = Number(detail.minAmountSnapshot || 0)
   const commissionBase = Number(detail.commissionBaseSnapshot || 0)
   const commissionAmount = Number(detail.commissionAmount || 0)
   const rate = Number(detail.commissionRateSnapshot || 0) * 100
@@ -205,7 +222,7 @@ function CommissionFormPage({ doc, detail }: { doc: CommissionRequest; detail: C
           <tr>
             <th>Item</th>
             <th>Description</th>
-            <th>Q'ty</th>
+            <th>Q&apos;ty</th>
             <th>Unit</th>
             <th>Sell</th>
             <th>Total</th>
