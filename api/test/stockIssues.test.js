@@ -34,7 +34,7 @@ test('Stock Issue actual HTTP lifecycle quantities permissions evidence atomic s
   await t.test('strict inputs active stock product warehouse WO and optional references; Draft no posting or reservation; replay', async () => {
     await call(root, { user: null, status: 401 }); await create(input({ items: [] }), 400);
     await call(root, { method: 'POST', user: 'viewer', body: input(), status: 403 });
-    const body = input(); doc = await create(body); assert.match(doc.issueNo, /^IS2610\d{4}$/);
+    const body = input(); doc = await create(body); assert.match(doc.issueNo, /^IS6910\d{4}$/);
     assert.equal(doc.items[0].cancelledQty, 5); assert.equal(doc.status, 'draft');
     assert.equal(state().stockMovement.length, 0); assert.equal(state().stockBalance[0].reserved, 2);
     assert.equal((await create(body)).id, doc.id); await create({ ...body, remark: 'Different' }, 409);

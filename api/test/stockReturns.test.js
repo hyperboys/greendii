@@ -53,7 +53,7 @@ test('Stock Return actual HTTP cumulative lifecycle optional evidence atomic sto
     state().stockIssue[0].items[0].productSnapshot = { ...snapshot, productType: 'service' }; await create(input(), 409);
     state().stockIssue[0].items[0].productSnapshot = snapshot;
     const body = input({ warehouseId: 'forged', workOrderId: 'forged', issuedQty: 999 });
-    first = await create(body); assert.match(first.returnNo, /^SR2610\d{4}$/); assert.equal(first.condition, 'good');
+    first = await create(body); assert.match(first.returnNo, /^SR6910\d{4}$/); assert.equal(first.condition, 'good');
     assert.equal(first.warehouseId, 'main'); assert.equal(first.workOrderId, null); assert.equal(first.items[0].issuedQty, 5);
     assert.equal(first.items[0].remainingQty, 2); assert.equal(first.items[0].productId, 'mat');
     assert.equal(state().stockMovement.length, 0); assert.equal(state().stockBalance[0].onHand, 2);

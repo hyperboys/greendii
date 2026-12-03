@@ -43,8 +43,19 @@ cancelled loads do not apply partially loaded document data.
 
 Dates on printed documents and browser-saved PDFs use Buddhist years in
 `dd/mm/yyyy` format (for example, `11/11/2569`), including reference, due,
-payment and printed approval dates. Screen cards, entry forms, document numbers
+payment and printed approval dates. Screen cards, entry forms
 and stored/API dates remain unchanged (Gregorian years).
+
+### Document numbers
+
+New Accounting document numbers use the last two digits of the Buddhist year
+and the month in Bangkok time, matching IV (for example, December 2026 is
+`6912`). This applies to SO, IV, BI, CN, RV, PO, PS, GR, PV, CQ, IS, SR, OB, TR
+and SB, including their long-form API document types. Prefixes, separators,
+sequence widths and PS round suffixes are unchanged. Preview and issuance use
+the same format and monthly counter; the Buddhist-year counter starts at 1
+when no counter exists for that period. Previously issued numbers and document
+references are not rewritten. Sales commission request numbers (CR) are unchanged.
 
 AR, AP and inventory document views use read-only information cards, scrollable
 item tables and saved totals instead of mounting printable stationery or disabled
@@ -318,7 +329,7 @@ warehouse and never change stock.
 
 Creators cannot approve their own GR, **including admin**. Return permits
 correction and resubmission; rejection/cancellation are terminal. `GRYYMMXXXX`
-is issued at Draft creation using Gregorian year/month; PO and receipt date then
+is issued at Draft creation using Buddhist year/month; PO and receipt date then
 remain immutable and issued numbers are not reused. On every submit/approve,
 server calculations ignore forged ordered/received/remaining values and check
 current PO capacity, active master/unit/warehouse and product-type snapshot.
@@ -401,7 +412,7 @@ cancellation. Date cannot precede issue or the latest affected stock event.
 Linked reversals preserve original movements and cannot run twice. This is not
 the partial Stock Return workflow.
 
-`ISYYMMXXXX` is Gregorian/monthly, issued at Draft creation without number reuse.
+`ISYYMMXXXX` is Buddhist-year/monthly, issued at Draft creation without number reuse.
 Warehouse/date are immutable after issuance. Request keys deduplicate creates;
 every edit/action/upload/delete needs the latest `updatedAt`. Legacy version 0
 is read-only: no automatic conversion or changes to old stock.
@@ -486,7 +497,7 @@ Optional PDF/JPG/PNG evidence uses category `stock-return`, only this document
 binding, Draft/returned only, create or update permission, revision/audit and
 rollback storage cleanup. Files freeze while pending/approved or terminal.
 
-`SRYYMMXXXX` is Gregorian/monthly, issued at Draft creation, no reuse. Legacy
+`SRYYMMXXXX` is Buddhist-year/monthly, issued at Draft creation, no reuse. Legacy
 version0 documents are read-only; active legacy/unmapped returns block further
 returns on the source until reconciliation. The old immediate writer is removed,
 not retained as a bypass. No legacy conversion/backfill or old stock adjustment.
@@ -608,7 +619,7 @@ and normalize for uniqueness; cheque numbers accept letters/digits and normalize
 to uppercase. Bank account + cheque number cannot be reused even after cancellation.
 Legacy normalized identities are checked too, without rewriting old rows.
 
-`CQYYMMXXXX` is a Gregorian monthly sequence issued at creation, separate from the
+`CQYYMMXXXX` is a Buddhist-year monthly sequence issued at creation, separate from the
 bank's cheque number; cancelled document numbers are never reused. PV/account/
 cheque number/document date become immutable on creation to preserve numbering
 and identity history. `ap.update` can edit other fields only while Prepared.
@@ -690,7 +701,7 @@ Permissions: `ap.view` reads/prints, `ap.create` creates/submits, `ap.update` ed
 actual cash/transfer payment**. Assign the new action to the appropriate Accounting
 roles. Creators cannot approve their own voucher, even admin; a separately
 authorized creator/approver may record payment. Return/reject/cancel need reasons.
-Numbers are issued at Draft creation as `PVYYMMXXXX`, Gregorian year/month,
+Numbers are issued at Draft creation as `PVYYMMXXXX`, Buddhist year/month,
 monthly atomic sequence; cancelled/rejected numbers are never reused.
 
 Cash needs the actual date and recipient. Transfer additionally needs payer/payee

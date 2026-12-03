@@ -63,7 +63,7 @@ test('CQ actual HTTP stages, payment/reversal, permissions, evidence, duplicate 
     await call(base, { method: 'POST', body: { ...body, amount: 1 }, status: 400 });
     doc = await call(base, { method: 'POST', body, status: 201 });
     assert.equal(doc.amount, 99); assert.equal(doc.bankAccount, '001234567'); assert.equal(doc.voucherSnapshot.sourceNo, pv.sourceNo);
-    assert.match(doc.cqNo, /^CQ2610\d{4}$/);
+    assert.match(doc.cqNo, /^CQ6910\d{4}$/);
     assert.equal((await call(base, { method: 'POST', body, status: 201 })).id, doc.id);
     await call(base, { method: 'POST', body: { ...body, payee: 'Changed' }, status: 409 });
     await call(base, { method: 'POST', body: { ...body, requestKey: randomUUID(), chequeNo: '000002' }, status: 409 });
