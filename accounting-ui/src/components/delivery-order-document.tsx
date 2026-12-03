@@ -121,10 +121,12 @@ export function DeliveryOrderDocument({ document: doc, company }: { document: De
             </section>
             <footer className="so-signatures">
               {[
-                { role: "ผู้รับสินค้า", name: "" }, { role: "ผู้ส่งสินค้า", name: doc.createdBy?.fullName || "" }, { role: "ผู้มีอำนาจ", name: "" },
-              ].map(({ role, name }) => <div key={role}>
+                { role: "ผู้รับสินค้า", name: "", date: "____/____/________" },
+                { role: "ผู้ส่งสินค้า", name: doc.createdBy?.fullName || "", date: formatAccountingDate(doc.docDate) },
+                { role: "ผู้มีอำนาจ", name: "", date: "____/____/________" },
+              ].map(({ role, name, date }) => <div key={role}>
                 <p className="so-signature-name">{name || "\u00a0"}</p>
-                <strong>{role}</strong><p>วันที่ ____/____/________</p>
+                <strong>{role}</strong><p>วันที่ {date}</p>
               </div>)}
             </footer>
           </article>

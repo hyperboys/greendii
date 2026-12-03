@@ -130,6 +130,10 @@ test("SO preview/print shows four delivery columns without prices or totals, pre
   assert.match(html, /<th>รหัสสินค้า<\/th><th>รายการ<\/th><th>จำนวน<\/th><th>หน่วย<\/th>/);
   assert.doesNotMatch(html, /ราคา\/หน่วย|ส่วนลด|จำนวนเงิน|รวมเงิน|ภาษีมูลค่าเพิ่ม|so-totals|10\.25|0\.75|69\.55|4\.55|30\.00|40\.00/);
   for (const role of ["ผู้รับสินค้า", "ผู้ส่งสินค้า", "ผู้มีอำนาจ"]) assert.ok(html.includes(role));
+  assert.match(html, /<strong>ผู้ส่งสินค้า<\/strong><p>วันที่ 25\/10\/2569<\/p>/);
+  for (const role of ["ผู้รับสินค้า", "ผู้มีอำนาจ"]) {
+    assert.ok(html.includes(`<strong>${role}</strong><p>วันที่ ____/____/________</p>`));
+  }
   assert.doesNotMatch(html, /PROVISIONAL DELIVERY ORDER/);
   assert.match(html, /<img[^>]*src="\/logo\.jpg"[^>]*alt="โลโก้บริษัท"[^>]*class="so-company-logo"/);
   assert.match(html, /หน้า 1 \/ 1/);
@@ -172,6 +176,7 @@ test("SO PDF pages preserve every row and omit monetary values on every page", (
   assert.equal((html.match(/class="so-document-info"/g) || []).length, pages.length);
   assert.equal((html.match(/class="so-number"/g) || []).length, pages.length);
   assert.equal((html.match(/class="so-company-logo"/g) || []).length, pages.length);
+  assert.equal((html.match(/<strong>ผู้ส่งสินค้า<\/strong><p>วันที่ 25\/10\/2569<\/p>/g) || []).length, pages.length);
   const longItem = { ...items[0], desc: "LongDescription".repeat(200), remark: "Note" };
   const continued = print.deliveryOrderPrintPages([longItem], 27, 21, 430, 8, 5).flat();
   assert.ok(continued.length > 1);

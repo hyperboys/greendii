@@ -1431,8 +1431,9 @@ also opens it directly. New, detail/print and edit pages are
   (code, description, quantity and unit) and three signature boxes. Preview,
   print and Save PDF omit unit prices, discounts, line amounts, VAT amounts and
   document totals entirely; monetary fields remain saved/editable for Invoice use.
-  The creator's name appears under
-  the sender; recipient and authorized-person signatures remain blank. Status
+  The sender's box shows the creator's name and the document date, matching the
+  header in Buddhist-year format; recipient and authorized-person signatures
+  and dates remain blank. Status
   and the no-Stock notice appear in remarks, not as an approval claim.
   The number/date box replaces the former right-hand reservation/delivery/credit/
   billing-conditions block and no longer appears beside the title. Delivery date
