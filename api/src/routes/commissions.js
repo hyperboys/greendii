@@ -466,6 +466,24 @@ router.get('/:id', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/:id/pdf', async (req, res, next) => {
+  try {
+    const request = await prisma.commissionRequest.findUnique({
+      where: { id: req.params.id },
+      select: { requestNo: true, saleUserId: true, approvalRoles: true },
+    });
+    if (!request) return res.status(404).json({ message: 'ไม่พบใบเบิกคอมมิชชัน' });
+    assertCanViewRequest(req, request);
+    const { renderUrlToPdf, getUiBaseUrl } = require('../lib/pdf');
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const url = `${getUiBaseUrl(req)}/print/commission/${req.params.id}?token=${encodeURIComponent(token)}`;
+    const pdf = await renderUrlToPdf(url, { margin: { top: '6mm', right: '6mm', bottom: '6mm', left: '6mm' } });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${request.requestNo || 'commission'}.pdf"`);
+    res.send(pdf);
+  } catch (error) { next(error); }
+});
+
 router.put('/:id', async (req, res, next) => {
   try {
     const result = await prisma.$transaction(async tx => {

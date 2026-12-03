@@ -357,6 +357,7 @@ export const CommissionsAPI = {
     http.post<CommissionRequest>(`/commissions/${id}/payable`, {}).then(r => r.data),
   pay: (id: string, data: { paymentDate?: string; paymentAmount?: number; paymentReference: string; paymentMethod: string }) =>
     http.post(`/commissions/${id}/pay`, data).then(r => r.data),
+  pdf: (id: string) => http.get(`/commissions/${id}/pdf`, { responseType: 'blob' }).then(r => r.data as Blob),
 }
 
 export const CommissionReportsAPI = {

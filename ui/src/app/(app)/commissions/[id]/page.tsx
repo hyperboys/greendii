@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { CommissionsAPI, UploadAPI, resolveFileUrl } from '@/lib/api'
+import { CommissionsAPI, UploadAPI, downloadBlob, resolveFileUrl } from '@/lib/api'
 import type { CommissionRequest } from '@/types'
 import { useAuthStore } from '@/store/auth'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Loader2, Printer, Paperclip, Send, RefreshCw, XCircle, Check, RotateCcw, Wallet } from 'lucide-react'
+import { ArrowLeft, Eye, Loader2, Printer, Paperclip, Send, RefreshCw, XCircle, Check, RotateCcw, Wallet, X } from 'lucide-react'
 import { canApproveCommission } from '@/lib/commissionApproval'
 import CommissionPrint from '@/components/CommissionPrint'
 import { useConfirmDialog } from '@/components/ConfirmDialog'
@@ -24,6 +24,20 @@ export default function CommissionDetailPage() {
   const [paymentAmount, setPaymentAmount] = useState('')
   const [paymentReference, setPaymentReference] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('')
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [pdfLoading, setPdfLoading] = useState(false)
+
+  useEffect(() => {
+    if (!previewOpen) return
+    const originalOverflow = document.body.style.overflow
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setPreviewOpen(false) }
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = originalOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [previewOpen])
 
   const load = () => {
     setLoading(true)
@@ -134,13 +148,23 @@ export default function CommissionDetailPage() {
   const canEdit = ['DRAFT', 'RETURNED'].includes(doc.status) && doc.saleUserId === user?.id
   const canApproveStep = canApproveCommission(doc, user)
   const printCommission = async () => {
+    if (pdfLoading) return
     if (!await confirm({
       title: 'พิมพ์เอกสาร Commission',
-      message: `พิมพ์ใบปะหน้าและ Commission Request Form ของใบเบิก ${doc.requestNo}`,
+      message: `สร้าง PDF ใบปะหน้าและ Commission Request Form ของใบเบิก ${doc.requestNo}`,
       confirmText: 'พิมพ์',
       tone: 'info',
     })) return
-    window.print()
+    setPdfLoading(true)
+    toast.loading('กำลังสร้าง PDF…', { id: 'commission-pdf' })
+    try {
+      downloadBlob(await CommissionsAPI.pdf(doc.id), `${doc.requestNo}.pdf`)
+      toast.success('สำเร็จ', { id: 'commission-pdf' })
+    } catch {
+      toast.error('สร้าง PDF ไม่สำเร็จ', { id: 'commission-pdf' })
+    } finally {
+      setPdfLoading(false)
+    }
   }
 
   return (
@@ -154,7 +178,11 @@ export default function CommissionDetailPage() {
           <h2 className="page-title">{doc.requestNo}</h2>
           <p className="page-sub">สถานะ {doc.status} · Approval Step {doc.currentApprovalStep}</p>
         </div>
-        <button className="btn-outline" onClick={printCommission} disabled={acting}><Printer size={16} />พิมพ์</button>
+        <button className="btn-outline" onClick={() => setPreviewOpen(true)} disabled={acting}><Eye size={16} />พรีวิว</button>
+        <button className="btn-outline" onClick={printCommission} disabled={acting || pdfLoading}>
+          {pdfLoading ? <Loader2 size={16} className="animate-spin" /> : <Printer size={16} />}
+          {pdfLoading ? 'กำลังสร้าง PDF…' : 'พิมพ์'}
+        </button>
       </div>
 
       <div className="card p-5">
@@ -257,7 +285,32 @@ export default function CommissionDetailPage() {
         )}
       </div>
     </div>
-    <CommissionPrint doc={doc} />
+    {!previewOpen && <CommissionPrint doc={doc} />}
+    {previewOpen && (
+      <div className="commission-preview-modal fixed inset-0 z-50 flex flex-col bg-gray-950/75 p-2 sm:p-4 lg:p-6">
+        <div className="flex flex-wrap items-center gap-2 rounded-t-lg border-b border-gray-200 bg-white px-3 py-3 shadow-sm sm:px-4">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-gray-800">พรีวิวเอกสาร Commission</div>
+            <div className="truncate text-xs text-gray-500">{doc.requestNo} · {doc.saleUser?.fullName || '-'}</div>
+          </div>
+          <button type="button" className="btn-outline btn-sm" onClick={printCommission} disabled={pdfLoading}>
+            {pdfLoading ? <Loader2 size={14} className="animate-spin" /> : <Printer size={14} />}
+            {pdfLoading ? 'กำลังสร้าง PDF…' : 'พิมพ์'}
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800"
+            onClick={() => setPreviewOpen(false)}
+            aria-label="ปิดพรีวิว"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className="commission-preview-frame min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain p-3 sm:p-5">
+          <CommissionPrint doc={doc} />
+        </div>
+      </div>
+    )}
     {dialog}
     </>
   )

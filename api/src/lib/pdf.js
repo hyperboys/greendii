@@ -77,7 +77,7 @@ async function renderUrlToPdf(url, opts = {}) {
     // final rendered content instead of blank white pages.
     await page.waitForFunction(
       () => {
-        const selectors = ['.workorder-page', '.quotation-page', '.handover-page', '.pr-page'];
+        const selectors = ['.workorder-page', '.quotation-page', '.handover-page', '.pr-page', '.commission-print-page'];
         const pageNodes = selectors.flatMap((selector) => Array.from(document.querySelectorAll(selector)));
         if (pageNodes.length === 0) return document.body?.innerText?.trim()?.length > 0;
         return pageNodes.some((node) => {

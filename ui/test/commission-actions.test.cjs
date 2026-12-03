@@ -26,11 +26,11 @@ function renderPage(t, detail, status = 'DRAFT') {
     else global.document = previousDocument
   })
   const api = Object.fromEntries(
-    ['get', 'list', 'eligibleWorks', 'create', 'submit', 'approve', 'return', 'reject', 'cancel', 'payable', 'pay', 'update']
+    ['get', 'list', 'eligibleWorks', 'create', 'submit', 'approve', 'return', 'reject', 'cancel', 'payable', 'pay', 'update', 'pdf']
       .map(name => [name, async (...args) => { calls.push([name, ...args]); return name === 'get' ? doc : [] }]),
   )
   const states = detail
-    ? [doc, false, false, '', '100', '', '']
+    ? [doc, false, false, '', '100', '', '', false, false]
     : [[], [doc], ['work-1'], false, false]
   let stateIndex = 0
   const mocks = {
@@ -39,6 +39,7 @@ function renderPage(t, detail, status = 'DRAFT') {
     '@/lib/api': {
       CommissionsAPI: api,
       UploadAPI: { upload: async (...args) => calls.push(['upload', ...args]) },
+      downloadBlob: (blob, filename) => calls.push(['download', filename]),
       resolveFileUrl: value => value,
     },
     '@/store/auth': { useAuthStore: () => ({ user: { id: 'sale', role: 'admin' } }) },
@@ -51,7 +52,7 @@ function renderPage(t, detail, status = 'DRAFT') {
       }),
     },
     '@/lib/commissionConfirm': { commissionActionConfirm: (action, requestNo) => ({ title: action, message: requestNo }) },
-    'react-hot-toast': { __esModule: true, default: { success: () => {}, error: () => {} } },
+    'react-hot-toast': { __esModule: true, default: { success: () => {}, error: () => {}, loading: () => {} } },
   }
   const filename = path.join(__dirname, '..', 'src', 'app', '(app)', 'commissions', ...(detail ? ['[id]'] : []), 'page.tsx')
   const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
@@ -107,9 +108,12 @@ async function checkConfirmation(page, label, effect) {
 test('detail buttons confirm printing, draft actions and back navigation', async t => {
   const page = renderPage(t, true)
   for (const [label, effect] of [
-    ['พิมพ์', 'print'], ['Submit', 'submit'], ['อัปเดตยอดจาก WO', 'update'],
+    ['พิมพ์', 'download'], ['Submit', 'submit'], ['อัปเดตยอดจาก WO', 'update'],
     ['Cancel', 'cancel'], ['กลับไปหน้ารายการ Commission', 'push'],
   ]) await checkConfirmation(page, label, effect)
+  page.calls.length = 0
+  await page.button('พิมพ์').props.onClick()
+  assert.deepEqual(page.calls.find(call => call[0] === 'download'), ['download', 'CR261200004.pdf'])
   assert.equal(page.button('พิมพ์').props.className, 'btn-outline')
   assert.equal(page.button('อัปเดตยอดจาก WO').props.className, 'btn-outline')
   assert.equal(page.button('Cancel').props.className, 'btn-danger')
