@@ -202,6 +202,7 @@ test("PO print follows the reference structure and retains operational details",
     "next/image": { default: ({ unoptimized, ...props }) => React.createElement("img", props) },
     "@/lib/accounting-date": load(["lib", "accounting-date.ts"]),
     "@/lib/accounting-purchase-orders": load(["lib", "accounting-purchase-orders.ts"]),
+    "@/lib/billing-note": load(["lib", "billing-note.ts"]),
   });
   const doc = { id: "po", poNo: "PO2610001", poDate: "2026-10-26", purchaseType: "domestic", status: "approved",
     supplier: { id: "supplier", code: "SUP-01", name: "Sample Supplier", tel: "02-000-0000", taxId: "1234567890123" },
@@ -214,30 +215,38 @@ test("PO print follows the reference structure and retains operational details",
     history: [{ id: "audit", action: "approve", createdAt: "2026-10-26", performedBy: { fullName: "Saved approver" } }] };
   const render = (document, company = {}) => renderToStaticMarkup(React.createElement(PurchaseOrderDocumentView, { document, company }));
   const html = render(doc, { companyName: "Sample Company" });
-  const sectionOrder = ["ใบสั่งซื้อ", "รหัสผู้ขาย", "อ้างอิง PR:", "รหัสสินค้า", "หมายเหตุ", "เงื่อนไขอื่น ๆ", "ผู้จัดทำ"]
+  const sectionOrder = ["ใบสั่งซื้อ", "รหัสผู้ขาย", "รหัสสินค้า", "หมายเหตุ", "หนึ่งร้อยเจ็ดบาทถ้วน", "จำนวนเงินทั้งสิ้น", "เงื่อนไขอื่น ๆ", "ผู้จัดทำ"]
     .map(label => html.indexOf(label));
   assert.ok(sectionOrder.every(index => index >= 0));
   assert.deepEqual(sectionOrder, [...sectionOrder].sort((a, b) => a - b));
   assert.match(html, /วันที่เอกสาร/);
   assert.match(html, /จำนวนวันเครดิต/);
+  assert.match(html, /เงื่อนไขการชำระ/);
   assert.match(html, /เงื่อนไขอื่น ๆ/);
   assert.match(html, /การวางบิลและการรับเช็ค/);
-  assert.match(html, /ในนาม/);
+  assert.match(html, /data-po-signature-role="signatory"><p>ในนาม<\/p>/);
   assert.match(html, /ผู้มีอำนาจลงนาม/);
   assert.match(html, /data-po-signature-role="reviewer"/);
   assert.match(html, /data-po-signature-role="signatory"/);
+  assert.match(html, /class="po-creator-name">Saved creator<\/span>/);
+  assert.match(render({ ...doc, createdBy: { fullName: "Saved creator", signatureText: "Custom signature", signatureUrl: "/signature.png" } }),
+    /alt="ลายเซ็นผู้จัดทำ"[^>]*\/><span class="po-creator-name">Custom signature<\/span>/);
+  assert.match(render({ ...doc, createdBy: null }), /<span>________________<\/span>/);
   assert.equal((html.match(/data-po-signature-role=/g) || []).length, 3);
   assert.match(html, /ที่อยู่จัดส่ง/);
   assert.doesNotMatch(html, /aria-hidden="true"/);
   assert.match(html, /02-150-7694/);
   assert.match(html, /เลขประจำตัวผู้เสียภาษีอากร/);
-  assert.match(html, /grid-cols-2 items-stretch gap-1/);
-  assert.match(html, /min-h-16 border-r border-blue-700 p-2/);
+  assert.match(html, /Sample Company/);
+  assert.match(html, /หน้า 1 \/ 1/);
+  assert.match(html, /หนึ่งร้อยเจ็ดบาทถ้วน/);
+  assert.match(html, /class="po-totals"><div class="po-remarks">[\s\S]*?<\/div><p class="po-amount-words">[\s\S]*?<\/p><dl>/);
+  assert.match(html, /ส่วนลดสินค้า\(เป็นเงิน\)/);
   assert.match(html, /เอกสารแนบจาก PR/);
   assert.match(html, /เอกสารแนบประกอบ PO/);
   assert.match(html, /<img[^>]+src="\/logo\.jpg"/);
-  assert.match(html, /class="po-no-print mt-2 grid grid-cols-2/);
-  assert.match(html, /class="po-no-print mt-1 text-center/);
+  assert.match(html, /class="po-no-print po-screen-details/);
+  assert.match(html, /class="po-no-print po-signature-notice/);
   assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "components", "purchase-order-document.tsx"), "utf8"), /\.po-no-print \{ display: none !important; \}/);
   assert.match(html, /Sample item/);
   assert.equal((html.match(/class="po-print-empty-row"/g) || []).length, 17);
@@ -257,11 +266,14 @@ test("PO print follows the reference structure and retains operational details",
 
 test("PO print reserves bottom space for the footer without horizontal item rules or clipping its width", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "src", "components", "purchase-order-document.tsx"), "utf8");
-  assert.match(source, /min-height: 265mm !important/);
-  assert.match(source, /tbody tr \{ height: 5mm; \}/);
-  assert.match(source, /\.po-print-empty-row \{ height: 0; \}/);
-  assert.match(source, /\.po-print-empty-row td \{\s*padding: 0 !important;\s*font-size: 0 !important;\s*line-height: 0;/);
-  assert.match(source, /\.po-print-items \{ display: flex; flex-direction: column; flex-grow: 1; \}/);
+  assert.match(source, /min-height: 297mm/);
+  assert.match(source, /tbody tr \{ height: 6mm; \}/);
+  assert.match(source, /\.po-print-empty-row \{ height: 6mm; \}/);
+  assert.match(source, /@page \{ size: A4 portrait; margin: 0; \}/);
   assert.match(source, /tbody td \{ border-top: 0; border-bottom: 0; \}/);
-  assert.doesNotMatch(source, /width: 210mm !important/);
+  assert.match(source, /\.po-remarks \{ grid-column: 1; grid-row: 1 \/ 5;/);
+  assert.match(source, /\.po-totals dl \{ display: contents; \}/);
+  assert.match(source, /\.po-amount-words \{\s*grid-column: 1;\s*grid-row: 5;/);
+  assert.match(source, /\.po-creator-name \{ font-family: var\(--font-signature, 'Brush Script MT', 'Dancing Script', cursive\); font-style: italic; font-size: 14pt;/);
+  assert.match(source, /width: 210mm !important/);
 });
