@@ -687,6 +687,9 @@ model CommissionRequest {
   saleUser              User      @relation("CommissionRequestSale", fields: [saleUserId], references: [id])
   totalWork             Int       @default(0) @map("total_work")
   totalCommissionAmount Decimal   @default(0) @map("total_commission_amount") @db.Decimal(18, 2)
+  saleIdCardText        String?   @map("sale_id_card_text") @db.Text
+  customerIdCardText    String?   @map("customer_id_card_text") @db.Text
+  coverRemark           String?   @map("cover_remark") @db.Text
   status                String    @default("DRAFT")
   currentApprovalStep   Int       @default(0) @map("current_approval_step")
   approvalFlowSnapshot  Json      @default("[]") @map("approval_flow_snapshot")

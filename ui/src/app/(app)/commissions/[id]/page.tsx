@@ -26,6 +26,7 @@ export default function CommissionDetailPage() {
   const [paymentMethod, setPaymentMethod] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
   const [pdfLoading, setPdfLoading] = useState(false)
+  const [coverFields, setCoverFields] = useState({ saleIdCardText: '', customerIdCardText: '', coverRemark: '' })
 
   useEffect(() => {
     if (!previewOpen) return
@@ -45,6 +46,11 @@ export default function CommissionDetailPage() {
       .then(request => {
         setDoc(request)
         setPaymentAmount(String(request.totalCommissionAmount || ''))
+        setCoverFields({
+          saleIdCardText: request.saleIdCardText || '',
+          customerIdCardText: request.customerIdCardText || '',
+          coverRemark: request.coverRemark || '',
+        })
       })
       .catch(error => toast.error(String(error)))
       .finally(() => setLoading(false))
@@ -86,6 +92,26 @@ export default function CommissionDetailPage() {
     try {
       await CommissionsAPI.update(doc.id, (doc.details || []).map(detail => detail.workId), doc.rowVersion)
       toast.success('อัปเดตยอดจาก WO สำเร็จ')
+      load()
+    } catch (error) {
+      toast.error(String(error))
+    } finally {
+      setActing(false)
+    }
+  }
+
+  const saveCover = async () => {
+    if (!doc || acting) return
+    if (!await confirm({
+      title: 'บันทึกข้อมูลใบปะหน้า',
+      message: `บันทึกข้อมูลบัตรประชาชนและหมายเหตุของใบเบิก ${doc.requestNo}`,
+      confirmText: 'บันทึก',
+      tone: 'info',
+    })) return
+    setActing(true)
+    try {
+      await CommissionsAPI.updateCover(doc.id, { ...coverFields, rowVersion: doc.rowVersion })
+      toast.success('บันทึกข้อมูลใบปะหน้าสำเร็จ')
       load()
     } catch (error) {
       toast.error(String(error))
@@ -146,6 +172,9 @@ export default function CommissionDetailPage() {
   if (!doc) return <div className="text-center py-16 text-gray-400">ไม่พบเอกสาร</div>
 
   const canEdit = ['DRAFT', 'RETURNED'].includes(doc.status) && doc.saleUserId === user?.id
+  const coverDirty = coverFields.saleIdCardText !== (doc.saleIdCardText || '')
+    || coverFields.customerIdCardText !== (doc.customerIdCardText || '')
+    || coverFields.coverRemark !== (doc.coverRemark || '')
   const canApproveStep = canApproveCommission(doc, user)
   const printCommission = async () => {
     if (pdfLoading) return
@@ -178,8 +207,8 @@ export default function CommissionDetailPage() {
           <h2 className="page-title">{doc.requestNo}</h2>
           <p className="page-sub">สถานะ {doc.status} · Approval Step {doc.currentApprovalStep}</p>
         </div>
-        <button className="btn-outline" onClick={() => setPreviewOpen(true)} disabled={acting}><Eye size={16} />พรีวิว</button>
-        <button className="btn-outline" onClick={printCommission} disabled={acting || pdfLoading}>
+        <button className="btn-outline" onClick={() => setPreviewOpen(true)} disabled={acting || coverDirty}><Eye size={16} />พรีวิว</button>
+        <button className="btn-outline" onClick={printCommission} disabled={acting || pdfLoading || coverDirty}>
           {pdfLoading ? <Loader2 size={16} className="animate-spin" /> : <Printer size={16} />}
           {pdfLoading ? 'กำลังสร้าง PDF…' : 'พิมพ์'}
         </button>
@@ -193,6 +222,29 @@ export default function CommissionDetailPage() {
           <div className="sm:col-span-3 text-lg">ยอดรวม: <b>฿{formatMoney(doc.totalCommissionAmount)}</b></div>
         </div>
       </div>
+
+      <form className="card p-5 space-y-3" onSubmit={event => { event.preventDefault(); void saveCover() }}>
+        <h3 className="font-semibold">ข้อมูลใบปะหน้า Commission</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block text-sm">
+            Commission Sale - ใช้บัตรประชาชน
+            <input name="saleIdCardText" type="text" className="form-input w-full mt-1" value={coverFields.saleIdCardText} readOnly={!canEdit} disabled={acting}
+              onChange={event => setCoverFields(current => ({ ...current, saleIdCardText: event.target.value }))} />
+          </label>
+          <label className="block text-sm">
+            Commission Customer - ใช้บัตรประชาชน
+            <input name="customerIdCardText" type="text" className="form-input w-full mt-1" value={coverFields.customerIdCardText} readOnly={!canEdit} disabled={acting}
+              onChange={event => setCoverFields(current => ({ ...current, customerIdCardText: event.target.value }))} />
+          </label>
+        </div>
+        <label className="block text-sm">
+          หมายเหตุ
+          <textarea name="coverRemark" className="form-input w-full mt-1" rows={3} value={coverFields.coverRemark} readOnly={!canEdit} disabled={acting}
+            onChange={event => setCoverFields(current => ({ ...current, coverRemark: event.target.value }))} />
+        </label>
+        {canEdit && <button type="submit" className="btn-primary" disabled={acting || !coverDirty}>บันทึกข้อมูลใบปะหน้า</button>}
+        {coverDirty && <p className="text-sm text-amber-700">มีข้อมูลที่ยังไม่บันทึก กรุณาบันทึกก่อนพรีวิว พิมพ์ หรือส่งอนุมัติ</p>}
+      </form>
 
       <div className="card p-5 overflow-x-auto">
         <h3 className="font-semibold mb-3">รายละเอียด Work</h3>
@@ -217,7 +269,7 @@ export default function CommissionDetailPage() {
 
       <div className="card p-5">
         <h3 className="font-semibold mb-3 flex items-center gap-2"><Paperclip size={16} />ไฟล์แนบ</h3>
-        {canEdit && <input type="file" multiple disabled={acting} onChange={event => {
+        {canEdit && <input type="file" multiple disabled={acting || coverDirty} onChange={event => {
           void upload(event.target.files)
           event.target.value = ''
         }} className="mb-3" />}
@@ -248,8 +300,8 @@ export default function CommissionDetailPage() {
 
       {['DRAFT', 'RETURNED'].includes(doc.status) && doc.saleUserId === user?.id && (
         <div className="card p-5 flex flex-wrap gap-3">
-          <button className="btn-primary" onClick={() => action('submit')} disabled={acting}><Send size={16} />Submit</button>
-          <button className="btn-outline" onClick={refreshAmounts} disabled={acting}><RefreshCw size={16} />อัปเดตยอดจาก WO</button>
+          <button className="btn-primary" onClick={() => action('submit')} disabled={acting || coverDirty}><Send size={16} />Submit</button>
+          <button className="btn-outline" onClick={refreshAmounts} disabled={acting || coverDirty}><RefreshCw size={16} />อัปเดตยอดจาก WO</button>
           <button className="btn-danger" onClick={() => action('cancel')} disabled={acting}><XCircle size={16} />Cancel</button>
         </div>
       )}

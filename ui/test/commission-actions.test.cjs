@@ -9,6 +9,7 @@ function renderPage(t, detail, status = 'DRAFT') {
   const doc = {
     id: 'commission-1', requestNo: 'CR261200004', status, saleUserId: 'sale',
     requestDate: '2026-12-03', totalCommissionAmount: 100, currentApprovalStep: 1,
+    rowVersion: 1,
     details: [{ id: 'detail-1', workId: 'work-1' }],
   }
   const calls = []
@@ -26,15 +27,22 @@ function renderPage(t, detail, status = 'DRAFT') {
     else global.document = previousDocument
   })
   const api = Object.fromEntries(
-    ['get', 'list', 'eligibleWorks', 'create', 'submit', 'approve', 'return', 'reject', 'cancel', 'payable', 'pay', 'update', 'pdf']
-      .map(name => [name, async (...args) => { calls.push([name, ...args]); return name === 'get' ? doc : [] }]),
+    ['get', 'list', 'eligibleWorks', 'create', 'submit', 'approve', 'return', 'reject', 'cancel', 'payable', 'pay', 'update', 'updateCover', 'pdf']
+      .map(name => [name, async (...args) => {
+        calls.push([name, ...args])
+        if (name === 'updateCover') Object.assign(doc, args[1], { rowVersion: doc.rowVersion + 1 })
+        return name === 'get' || name === 'updateCover' ? doc : []
+      }]),
   )
   const states = detail
-    ? [doc, false, false, '', '100', '', '', false, false]
+    ? [doc, false, false, '', '100', '', '', false, false, { saleIdCardText: '', customerIdCardText: '', coverRemark: '' }]
     : [[], [doc], ['work-1'], false, false]
   let stateIndex = 0
   const mocks = {
-    react: { ...React, useEffect: () => {}, useState: () => [states[stateIndex++], () => {}] },
+    react: { ...React, useEffect: () => {}, useState: () => {
+      const index = stateIndex++
+      return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value }]
+    } },
     'next/navigation': { useParams: () => ({ id: doc.id }), useRouter: () => ({ push: route => calls.push(['push', route]) }) },
     '@/lib/api': {
       CommissionsAPI: api,
@@ -63,8 +71,9 @@ function renderPage(t, detail, status = 'DRAFT') {
   new Function('require', 'module', 'exports', compiled)(
     name => Object.hasOwn(mocks, name) ? mocks[name] : require(name), module, module.exports,
   )
-  const tree = module.exports.default()
   const buttons = []
+  const inputs = {}
+  let coverForm
   let fileInput
   const text = node => {
     if (typeof node === 'string' || typeof node === 'number') return String(node)
@@ -76,13 +85,23 @@ function renderPage(t, detail, status = 'DRAFT') {
     if (!node?.props) return
     if (node.type === 'button') buttons.push(node)
     if (node.type === 'input' && node.props.type === 'file') fileInput = node
+    if (node.props.name) inputs[node.props.name] = node
+    if (node.type === 'form') coverForm = node
     visit(node.props.children)
   }
-  visit(tree)
+  const rerender = () => {
+    stateIndex = 0
+    buttons.length = 0
+    visit(module.exports.default())
+  }
+  rerender()
   return {
     calls,
     buttons,
     fileInput,
+    inputs,
+    rerender,
+    submitCover: () => coverForm.props.onSubmit({ preventDefault() {} }),
     confirm: value => { confirmed = value },
     button: label => {
       const button = buttons.find(item => (item.props['aria-label'] || text(item)) === label)
@@ -91,6 +110,43 @@ function renderPage(t, detail, status = 'DRAFT') {
     },
   }
 }
+
+test('cover form saves free text after confirmation and blocks printing and submitting unsaved changes', async t => {
+  const page = renderPage(t, true)
+  const fields = {
+    saleIdCardText: 'SALE-ID / sample',
+    customerIdCardText: 'CUSTOMER-ID & sample',
+    coverRemark: 'First line\nSecond line',
+  }
+  assert.equal(page.button('บันทึกข้อมูลใบปะหน้า').props.disabled, true)
+  assert.equal(page.inputs.saleIdCardText.props.type, 'text')
+  assert.equal(page.inputs.customerIdCardText.props.type, 'text')
+  assert.equal(page.inputs.coverRemark.type, 'textarea')
+  for (const [field, value] of Object.entries(fields)) page.inputs[field].props.onChange({ target: { value } })
+  page.rerender()
+  for (const label of ['พรีวิว', 'พิมพ์', 'Submit', 'อัปเดตยอดจาก WO']) assert.equal(page.button(label).props.disabled, true)
+  assert.equal(page.button('บันทึกข้อมูลใบปะหน้า').props.disabled, false)
+  page.confirm(false)
+  page.submitCover()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(page.calls.map(call => call[0]), ['confirm'])
+  page.calls.length = 0
+  page.confirm(true)
+  page.submitCover()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(page.calls.find(call => call[0] === 'updateCover'), ['updateCover', 'commission-1', { ...fields, rowVersion: 1 }])
+  assert.equal(page.calls.some(call => call[0] === 'update'), false)
+  page.rerender()
+  for (const [field, value] of Object.entries(fields)) assert.equal(page.inputs[field].props.value, value)
+  assert.equal(page.button('บันทึกข้อมูลใบปะหน้า').props.disabled, true)
+  assert.equal(page.button('พิมพ์').props.disabled, false)
+})
+
+test('cover fields are read-only after submission', t => {
+  const page = renderPage(t, true, 'IN_REVIEW')
+  for (const input of Object.values(page.inputs)) assert.equal(input.props.readOnly, true)
+  assert.equal(page.buttons.some(button => button.props.type === 'submit'), false)
+})
 
 async function checkConfirmation(page, label, effect) {
   const button = page.button(label)

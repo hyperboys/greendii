@@ -24,7 +24,7 @@ const log = (action, step, id, signature, actedAt) => ({
   action, step, approverId: id, actedAt,
   approver: { id, fullName: `${id} User`, signatureText: signature },
 })
-const render = (status, approvalLogs, details = []) => renderToStaticMarkup(React.createElement(CommissionPrint, {
+const render = (status, approvalLogs, details = [], cover = {}) => renderToStaticMarkup(React.createElement(CommissionPrint, {
   doc: {
     requestNo: 'CR1',
     requestDate: '2026-12-01T00:00:00Z',
@@ -34,8 +34,31 @@ const render = (status, approvalLogs, details = []) => renderToStaticMarkup(Reac
     approvalFlowSnapshot: [['sale_mgr'], ['director']],
     approvalLogs,
     details,
+    ...cover,
   },
 }))
+
+test('cover renders free-text identity fields and multiline remarks as escaped text', () => {
+  const html = render('DRAFT', [], [], {
+    saleIdCardText: 'SALE-ID / sample <sale>',
+    customerIdCardText: 'CUSTOMER-ID & sample',
+    coverRemark: 'First line\nSecond line <script>alert(1)</script>',
+  })
+  const summary = html.match(/<div class="commission-payment-summary">([\s\S]*?)<div class="commission-signatures">/)[1]
+  assert.match(summary, /ใช้บัตรประชาชน SALE-ID \/ sample &lt;sale&gt;/)
+  assert.match(summary, /ใช้บัตรประชาชน CUSTOMER-ID &amp; sample/)
+  assert.match(summary, /หมายเหตุ : First line\nSecond line &lt;script&gt;alert\(1\)&lt;\/script&gt;/)
+  assert.doesNotMatch(html, /<script>/)
+})
+
+test('legacy requests keep blank optional cover fields', () => {
+  for (const cover of [{}, { saleIdCardText: null, customerIdCardText: null, coverRemark: null }]) {
+    const html = render('DRAFT', [], [], cover)
+    assert.equal((html.match(/ใช้บัตรประชาชน <\/div>/g) || []).length, 2)
+    assert.match(html, /หมายเหตุ : <\/div>/)
+    assert.doesNotMatch(html, /undefined|null/)
+  }
+})
 
 test('cover signatures use the current submission and final approval only', () => {
   const logs = [

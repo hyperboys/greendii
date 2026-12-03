@@ -413,6 +413,44 @@ test('Concurrent commission transitions serialize and released work can be claim
     assert.deepEqual((await (await call('/approval-config', 'sale', 'sales', {}, 'GET')).json()).stages,
       [['sale_mgr', 'admin_mgr'], ['director']]);
     const first = await create();
+    await t.test('cover fields persist independently, validate text, and enforce edit permissions and versions', async () => {
+      const cover = {
+        saleIdCardText: 'SALE-ID / sample <sale>',
+        customerIdCardText: 'CUSTOMER-ID & sample',
+        coverRemark: 'First line\nSecond line',
+        rowVersion: 1,
+      };
+      for (const field of ['saleIdCardText', 'customerIdCardText', 'coverRemark']) {
+        for (const value of [123, {}, null]) {
+          assert.equal((await call(`/${first}/cover`, 'sale', 'sales', { ...cover, [field]: value }, 'PUT')).status, 400);
+        }
+      }
+      assert.equal((await call(`/${first}/cover`, 'sale', 'sales', { ...cover, rowVersion: undefined }, 'PUT')).status, 400);
+      assert.equal((await call(`/${first}/cover`, 'other', 'sales', cover, 'PUT')).status, 403);
+      assert.equal((await call(`/${first}/cover`, 'manager', 'sale_mgr', cover, 'PUT')).status, 403);
+      assert.equal((await call(`/${first}/cover`, 'sale', 'sales', { ...cover, rowVersion: 0 }, 'PUT')).status, 409);
+      const detailsBefore = JSON.stringify(state.details);
+      const workBefore = JSON.stringify(state.work);
+      const responses = await Promise.all([1, 2].map(() => call(`/${first}/cover`, 'sale', 'sales', cover, 'PUT')));
+      assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+      const saved = await (await call(`/${first}`, 'sale', 'sales', {}, 'GET')).json();
+      assert.equal(saved.saleIdCardText, cover.saleIdCardText);
+      assert.equal(saved.customerIdCardText, cover.customerIdCardText);
+      assert.equal(saved.coverRemark, cover.coverRemark);
+      assert.equal(saved.rowVersion, 2);
+      assert.equal(saved.totalCommissionAmount, '65175');
+      assert.equal(JSON.stringify(state.details), detailsBefore);
+      assert.equal(JSON.stringify(state.work), workBefore);
+      const cleared = await call(`/${first}/cover`, 'admin', 'admin', {
+        saleIdCardText: '', customerIdCardText: ' ', coverRemark: '', rowVersion: saved.rowVersion,
+      }, 'PUT');
+      assert.equal(cleared.status, 200);
+      const blank = await cleared.json();
+      assert.equal(blank.saleIdCardText, null);
+      assert.equal(blank.customerIdCardText, null);
+      assert.equal(blank.coverRemark, null);
+      assert.equal(state.audits.filter(entry => entry.action === 'commission.update_cover').length, 2);
+    });
     assert.deepEqual(await (await call('/eligible-works', 'sale', 'sales', {}, 'GET')).json(), []);
     assert.equal((await call('', 'sale', 'sales', { workIds: ['wo'] })).status, 409);
     assert.equal((await call(`/${first}/cancel`, 'sale', 'sales')).status, 200);
@@ -422,8 +460,17 @@ test('Concurrent commission transitions serialize and released work can be claim
     assert.deepEqual(submits.map(response => response.status).sort(), [200, 400]);
     assert.equal(state.work.commissionReservedAmount.toString(), '65175');
     const active = state.requests.find(request => request.status === 'IN_REVIEW');
+    assert.equal((await call(`/${active.id}/cover`, 'sale', 'sales', {
+      saleIdCardText: '', customerIdCardText: '', coverRemark: 'not editable', rowVersion: active.rowVersion,
+    }, 'PUT')).status, 400);
     assert.equal((await call(`/${active.id}/reject`, 'director', 'director', { rowVersion: active.rowVersion, comment: 'x' })).status, 403);
     assert.equal((await call(`/${active.id}/return`, 'manager', 'sale_mgr', { rowVersion: active.rowVersion, comment: 'แก้ไข' })).status, 200);
+    const reservedBefore = state.work.commissionReservedAmount.toString();
+    assert.equal((await call(`/${active.id}/cover`, 'sale', 'sales', {
+      saleIdCardText: 'SALE-ID', customerIdCardText: 'CUSTOMER-ID', coverRemark: 'Returned note', rowVersion: active.rowVersion,
+    }, 'PUT')).status, 200);
+    assert.equal(active.coverRemark, 'Returned note');
+    assert.equal(state.work.commissionReservedAmount.toString(), reservedBefore);
     assert.equal(state.work.commissionReservedAmount.toString(), '65175');
     assert.deepEqual(await (await call('/eligible-works', 'sale', 'sales', {}, 'GET')).json(), []);
     const cancellations = await Promise.all([

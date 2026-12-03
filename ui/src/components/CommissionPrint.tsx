@@ -158,9 +158,9 @@ export default function CommissionPrint({ doc }: { doc: CommissionRequest }) {
         <div className="commission-cover-bottom">
           <div className="commission-payment-summary">
             <strong>สรุปรายการจ่ายเงิน</strong>
-            <div>1. ค่า Commission Sale ({doc.saleUser?.fullName || '-'})<br />ใช้บัตรประชาชน</div>
-            <div>1. ค่า Commission Customer<br />ใช้บัตรประชาชน</div>
-            <div className="commission-note">หมายเหตุ :</div>
+            <div>1. ค่า Commission Sale ({doc.saleUser?.fullName || '-'})<br />ใช้บัตรประชาชน {doc.saleIdCardText || ''}</div>
+            <div>1. ค่า Commission Customer<br />ใช้บัตรประชาชน {doc.customerIdCardText || ''}</div>
+            <div className="commission-note">หมายเหตุ : {doc.coverRemark || ''}</div>
           </div>
           <div className="commission-signatures">
             <CommissionSignature label="Sales" name={doc.saleUser?.fullName} log={saleSignatureLog} />

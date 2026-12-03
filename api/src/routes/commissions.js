@@ -484,6 +484,41 @@ router.get('/:id/pdf', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.put('/:id/cover', async (req, res, next) => {
+  try {
+    const data = {};
+    for (const field of ['saleIdCardText', 'customerIdCardText', 'coverRemark']) {
+      if (typeof req.body[field] !== 'string') invalid('กรุณาระบุข้อมูลใบปะหน้าเป็นข้อความ');
+      data[field] = req.body[field].trim() || null;
+    }
+    if (!Number.isInteger(req.body.rowVersion)) invalid('กรุณาระบุเวอร์ชันเอกสาร');
+    const result = await prisma.$transaction(async tx => {
+      const request = await lockRequest(tx, req.params.id);
+      if (request.saleUserId !== req.user.id && req.user.role !== 'admin') invalid('ไม่มีสิทธิ์แก้ไขเอกสารของผู้อื่น', 403);
+      if (!['DRAFT', 'RETURNED'].includes(request.status)) invalid('แก้ไขได้เฉพาะเอกสาร DRAFT หรือ RETURNED');
+      if (req.body.rowVersion !== request.rowVersion) {
+        invalid('ข้อมูลเอกสารมีการเปลี่ยนแปลง กรุณา Refresh และตรวจสอบอีกครั้ง', 409);
+      }
+      const updated = await tx.commissionRequest.update({
+        where: { id: request.id },
+        data: { ...data, updatedById: req.user.id, rowVersion: { increment: 1 } },
+      });
+      await recordAuditLog({
+        entityType: 'commission_request',
+        entityId: request.id,
+        docNo: request.requestNo,
+        action: 'commission.update_cover',
+        oldValue: Object.fromEntries(Object.keys(data).map(field => [field, request[field]])),
+        newValue: data,
+        performedById: req.user.id,
+        req,
+      }, tx);
+      return updated;
+    });
+    res.json(result);
+  } catch (error) { next(error); }
+});
+
 router.put('/:id', async (req, res, next) => {
   try {
     const result = await prisma.$transaction(async tx => {

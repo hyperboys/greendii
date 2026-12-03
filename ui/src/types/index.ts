@@ -715,6 +715,9 @@ export interface CommissionRequest {
   saleUser?: { id: string; fullName: string; role?: string }
   totalWork: number
   totalCommissionAmount: number | string
+  saleIdCardText?: string | null
+  customerIdCardText?: string | null
+  coverRemark?: string | null
   status: CommissionStatus
   currentApprovalStep: number
   approvalFlowSnapshot: string[][]

@@ -76,6 +76,21 @@ database deployment process, run `npm run db:generate` from `api`, and restart t
 API. The additive, re-runnable SQL defaults existing types to no extra viewers.
 No database schema changes are applied automatically by the application.
 
+### Commission cover sheet fields
+
+Open a Commission request in **DRAFT** or **RETURNED** as its Sale owner to
+enter free text under **Commission Sale - ใช้บัตรประชาชน**,
+**Commission Customer - ใช้บัตรประชาชน**, and **หมายเหตุ**.
+Click **บันทึกข้อมูลใบปะหน้า** before previewing, printing or submitting.
+These optional fields appear in the payment summary on the cover sheet in
+both preview and PDF. They do not change commission calculations or WO notes.
+
+Before deploying, back up the database and apply
+[the additive cover fields migration](api/prisma/migrations/20261203000000_commission_cover_fields/migration.sql)
+through the normal database deployment process, run `npm run db:generate` from
+`api`, and restart the API. Existing requests keep blank values. The application
+does not apply schema changes automatically.
+
 ### Commission approval schema patch
 
 The Approval Flow page groups Commission with the Quotation, Work Order and
