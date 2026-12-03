@@ -97,14 +97,10 @@ function withWorkOrderAmounts(work) {
 function commissionWorkIsEligible(work) {
   if (!work.active) return 'Work นี้ถูกปิดการใช้งาน';
   if (work.status === 'cancelled') return 'Work นี้ถูกยกเลิก';
-  if (!work.commissionEligible) return 'Work นี้ยังไม่ได้เปิดสิทธิ์การเบิกค่าคอมมิชชัน';
   if (!work.salesId) return 'Work นี้ยังไม่ได้ระบุ Sale ผู้รับค่าคอม';
   if (work.poAmount == null) return 'Work นี้ยังไม่มี PO Amount';
   if (work.minAmount == null) return 'Work นี้ยังไม่มี MIN Amount';
-  if (!work.paymentReceived) return 'Work นี้ยังไม่ได้รับการยืนยันการรับเงิน';
   if (!work.paymentReceivedDate) return 'Work นี้ยังไม่มี Received Date';
-  if (work.paymentReceivedAmount == null) return 'Work นี้ยังไม่มี Received Amount';
-  if (!work.paymentReference) return 'Work นี้ยังไม่มี Payment Reference';
 
   const po = money(work.poAmount);
   const min = money(work.minAmount);

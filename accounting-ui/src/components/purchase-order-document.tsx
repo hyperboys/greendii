@@ -204,7 +204,7 @@ export function PurchaseOrderPrintStyles() {
         width: 210mm;
         min-height: 297mm;
         margin: 0 auto;
-        padding: 10mm 15mm 0 7mm;
+        padding: 10mm 6mm 5mm 4.5mm;
         color: #111;
         background: #fff;
         font-family: var(--font-body), Tahoma, sans-serif;
@@ -225,35 +225,35 @@ export function PurchaseOrderPrintStyles() {
       #po-print-doc .po-company-logo {
         position: absolute;
         top: 0;
-        left: 0;
-        width: 27mm;
-        height: 19mm;
+        left: 2.5mm;
+        width: 35mm;
+        height: 21mm;
         object-fit: contain;
       }
       #po-print-doc .po-company-copy { width: 100%; }
-      #po-print-doc .po-company-copy h1 { font-size: 13pt; font-weight: 700; }
+      #po-print-doc .po-company-copy h1 { font-size: 14pt; font-weight: 700; }
       #po-print-doc .po-company-copy p { margin-top: 1mm; }
       #po-print-doc .po-page-number { position: absolute; top: 0; right: 0; font-size: 8pt; }
       #po-print-doc .po-title-row {
         position: relative;
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: center;
-        min-height: 16mm;
+        min-height: 9.5mm;
       }
-      #po-print-doc .po-title-row h2 { font-size: 16pt; font-weight: 700; }
+      #po-print-doc .po-title-row h2 { position: relative; top: -3mm; font-size: 18pt; font-weight: 700; }
       #po-print-doc .po-document-meta {
         position: absolute;
         top: 0;
         right: 0;
-        width: 58mm;
+        width: 64mm;
         border: 1px solid #00f;
         border-radius: 1mm;
       }
       #po-print-doc .po-document-meta > div {
         display: grid;
-        grid-template-columns: 25mm 1fr;
-        min-height: 7mm;
+        grid-template-columns: 20mm 1fr;
+        min-height: 7.5mm;
       }
       #po-print-doc .po-document-meta > div + div { border-top: 1px solid #00f; }
       #po-print-doc .po-document-meta dt { padding: 1mm; font-weight: 700; border-right: 1px solid #00f; }
@@ -268,14 +268,14 @@ export function PurchaseOrderPrintStyles() {
       #po-print-doc .po-party-panels {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        min-height: 28mm;
+        min-height: 27mm;
       }
-      #po-print-doc .po-party-panel { padding: 1.5mm 2mm; min-width: 0; border: 1px solid #00f; border-radius: 1mm; }
+      #po-print-doc .po-party-panel { padding: 1.5mm 2mm; min-width: 0; border: 1px solid #111; border-radius: 1mm; }
       #po-print-doc .po-party-panel + .po-party-panel { margin-left: -1px; }
-      #po-print-doc .po-party-panel p { display: grid; grid-template-columns: 27mm minmax(0, 1fr); gap: 1mm; min-height: 5mm; }
+      #po-print-doc .po-party-panel p { display: grid; grid-template-columns: 27mm minmax(0, 1fr); gap: 1mm; min-height: 6mm; }
       #po-print-doc .po-party-panel strong { font-weight: 700; }
       #po-print-doc .po-party-address span { overflow-wrap: anywhere; }
-      #po-print-doc .po-print-items { margin-top: 2mm; }
+      #po-print-doc .po-print-items { margin-top: 1.5mm; }
       #po-print-doc table { width: 100%; table-layout: fixed; border-collapse: collapse; }
       #po-print-doc .po-col-code { width: 12.36%; }
       #po-print-doc .po-col-description { width: 29.07%; }
@@ -292,8 +292,8 @@ export function PurchaseOrderPrintStyles() {
       #po-print-doc .po-center { text-align: center; }
       #po-print-doc .po-item-description { white-space: pre-wrap; overflow-wrap: anywhere; }
       #po-print-doc .po-item-description small { display: block; }
-      #po-print-doc .po-totals { display: grid; grid-template-columns: 67% 33%; grid-template-rows: repeat(5, minmax(8mm, auto)); border: 1px solid #00f; }
-      #po-print-doc .po-remarks { grid-column: 1; grid-row: 1 / 5; min-width: 0; padding: 2mm; border-right: 1px solid #00f; }
+      #po-print-doc .po-totals { display: grid; grid-template-columns: 67% 33%; grid-template-rows: repeat(5, minmax(8mm, auto)); border: 1px solid #111; }
+      #po-print-doc .po-remarks { grid-column: 1; grid-row: 1 / 5; min-width: 0; padding: 2mm; border-right: 1px solid #111; }
       #po-print-doc .po-remarks p { margin-top: 1mm; white-space: pre-wrap; }
       #po-print-doc .po-totals dl { display: contents; }
       #po-print-doc .po-totals dl > div {
@@ -319,7 +319,7 @@ export function PurchaseOrderPrintStyles() {
         grid-template-columns: 47.3% 21.6% 31.1%;
         min-height: 29mm;
         margin-top: 0.5mm;
-        border: 1px solid #00f;
+        border: 1px solid #111;
         border-radius: 1mm;
       }
       #po-print-doc .po-terms { grid-row: 1 / span 2; border-right: 1px solid #00f; }
@@ -384,7 +384,7 @@ export function PurchaseOrderPrintStyles() {
           min-width: 0 !important;
           max-width: none !important;
           margin: 0 !important;
-          padding: 10mm 15mm 0 7mm !important;
+          padding: 10mm 6mm 5mm 4.5mm !important;
           font-size: 9pt !important;
           line-height: 1.15 !important;
           break-inside: auto;

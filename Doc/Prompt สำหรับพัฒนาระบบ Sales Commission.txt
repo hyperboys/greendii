@@ -49,8 +49,7 @@
 Flow การทำงานหลัก:
 
 Work Order
-→ ตั้งค่า Commission Eligible
-→ Accounting/Authorized User ยืนยันรับเงิน
+→ Accounting/Authorized User บันทึกวันที่รับเงิน (ระบบเปิด Commission Eligible อัตโนมัติ)
 → Work พร้อมให้ Sale เลือกเบิก
 → Sale สร้าง Commission Request
 → เลือกได้ 1 หรือหลาย Work
@@ -81,14 +80,11 @@ Work Order ต้องผ่านเงื่อนไขทั้งหมด
 - Work Status ต้องเป็น Active
 - Work ต้องไม่ถูก Cancel
 - ต้องเป็น Revision ล่าสุดที่ใช้งานจริง
-- Commission Eligible = Yes
 - ต้องระบุ Sale ผู้รับค่าคอม
 - ต้องมี PO Amount
 - ต้องมี MIN Amount
-- Payment Received = Yes
 - ต้องมี Received Date
-- ต้องมี Received Amount
-- ต้องมี Payment Reference
+- บันทึก Received Date แล้วระบบเปิด Commission Eligible อัตโนมัติ
 - PO Amount ต้องมากกว่า MIN Amount
 - Remaining Commission ต้องมากกว่า 0
 - Work ต้องไม่ถูก Reserve อยู่ใน Commission Request อื่น

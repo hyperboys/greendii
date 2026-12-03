@@ -121,7 +121,6 @@ router.get('/eligible-works', async (req, res, next) => {
   try {
     const where = {
       active: true,
-      commissionEligible: true,
       status: { not: 'cancelled' },
       salesId: req.user.id,
       commissionRequestDetails: { none: { lineStatus: { in: ['RESERVED', 'APPROVED', 'PAID'] } } },
@@ -195,6 +194,10 @@ router.put('/workorders/:id/config', async (req, res, next) => {
       const calculation = poAmount != null && minAmount != null
         ? calculateCommission(poAmount, minAmount, rate)
         : null;
+      const paymentReceivedDate = req.body.paymentReceivedDate === undefined
+        ? work.paymentReceivedDate
+        : req.body.paymentReceivedDate == null ? null : new Date(req.body.paymentReceivedDate);
+      const paymentReceived = Boolean(paymentReceivedDate);
 
       const oldValue = {
         commissionEligible: work.commissionEligible,
@@ -208,13 +211,11 @@ router.put('/workorders/:id/config', async (req, res, next) => {
       };
 
       const data = {
-        commissionEligible: req.body.commissionEligible == null ? work.commissionEligible : Boolean(req.body.commissionEligible),
+        commissionEligible: paymentReceived,
         commissionRate: rate,
         commissionEntitlement: calculation ? calculation.commissionAmount : work.commissionEntitlement,
-        paymentReceived: req.body.paymentReceived == null ? work.paymentReceived : Boolean(req.body.paymentReceived),
-        paymentReceivedDate: req.body.paymentReceivedDate === undefined
-          ? work.paymentReceivedDate
-          : req.body.paymentReceivedDate == null ? null : new Date(req.body.paymentReceivedDate),
+        paymentReceived: paymentReceivedDate ? true : paymentReceived,
+        paymentReceivedDate,
         paymentReceivedAmount: req.body.paymentReceivedAmount == null
           ? work.paymentReceivedAmount
           : money(req.body.paymentReceivedAmount),

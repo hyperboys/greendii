@@ -36,14 +36,14 @@ test('Commission eligible work validation covers required fields', () => {
   const valid = {
     active: true,
     status: 'approved',
-    commissionEligible: true,
+    commissionEligible: false,
     salesId: 'sale-1',
     poAmount: '1300000',
     minAmount: '1102500',
-    paymentReceived: true,
+    paymentReceived: false,
     paymentReceivedDate: new Date(),
-    paymentReceivedAmount: '1300000',
-    paymentReference: 'PAY-1',
+    paymentReceivedAmount: null,
+    paymentReference: null,
     commissionEntitlement: '65175',
     commissionReservedAmount: '0',
     commissionApprovedAmount: '0',
@@ -52,8 +52,8 @@ test('Commission eligible work validation covers required fields', () => {
   assert.equal(commissionWorkIsEligible(valid), null);
 
   assert.match(
-    commissionWorkIsEligible({ ...valid, paymentReceived: false }),
-    /ยังไม่ได้รับการยืนยัน/,
+    commissionWorkIsEligible({ ...valid, paymentReceivedDate: null }),
+    /ยังไม่มี Received Date/,
   );
 });
 
@@ -149,10 +149,10 @@ test('Commission requests use WO owner and attachment amounts, and reject change
   const express = require('express');
   const work = {
     id: 'wo-1', woNo: 'WO-1', salesId: 'sale-1', active: true, status: 'approved',
-    customerName: 'Customer', project: 'Project', commissionEligible: true,
+    customerName: 'Customer', project: 'Project', commissionEligible: false,
     commissionRate: '0.33', commissionReservedAmount: '0', commissionApprovedAmount: '0',
-    commissionPaidAmount: '0', paymentReceived: true, paymentReceivedDate: new Date(),
-    paymentReceivedAmount: '1300000', paymentReference: 'PAY-1',
+    commissionPaidAmount: '0', paymentReceived: false, paymentReceivedDate: new Date(),
+    paymentReceivedAmount: null, paymentReference: null,
     attachments: [
       { id: 'po', category: 'po', poAmount: '1300000' },
       { id: 'min', category: 'mom', poAmount: '1102500' },
@@ -244,10 +244,10 @@ test('Concurrent commission transitions serialize and released work can be claim
       audits: [],
       work: {
         id: 'wo', woNo: 'WO', salesId: 'sale', active: true, status: 'approved',
-        customerName: 'Customer', project: 'Project', commissionEligible: true,
+        customerName: 'Customer', project: 'Project', commissionEligible: false,
         commissionRate: '0.33', commissionReservedAmount: money(0), commissionApprovedAmount: money(0),
-        commissionPaidAmount: money(0), paymentReceived: true, paymentReceivedDate: new Date(),
-        paymentReceivedAmount: '1300000', paymentReference: 'PAY',
+        commissionPaidAmount: money(0), paymentReceived: false, paymentReceivedDate: new Date(),
+        paymentReceivedAmount: null, paymentReference: null,
         attachments: [{ category: 'po', poAmount: '1300000' }, { category: 'mom', poAmount: '1102500' }],
       },
     };
@@ -385,11 +385,15 @@ test('Concurrent commission transitions serialize and released work can be claim
     const paymentDateUpdate = await call('/workorders/wo/config', 'sale', 'sales', { paymentReceivedDate: '2025-02-03' }, 'PUT');
     assert.equal(paymentDateUpdate.status, 200);
     assert.equal(state.work.paymentReceivedDate.toISOString().slice(0, 10), '2025-02-03');
+    assert.equal(state.work.commissionEligible, true);
+    assert.equal(state.work.paymentReceived, true);
     assert.equal((await call('/workorders/wo/config', 'factory', 'factory', { paymentReceivedDate: '2025-02-04' }, 'PUT')).status, 403);
     assert.equal((await call('/workorders/wo/config', 'sale', 'sales', { commissionRate: '0.5' }, 'PUT')).status, 403);
     const clearPaymentDate = await call('/workorders/wo/config', 'sale', 'sales', { paymentReceivedDate: null }, 'PUT');
     assert.equal(clearPaymentDate.status, 200);
     assert.equal(state.work.paymentReceivedDate, null);
+    assert.equal(state.work.commissionEligible, false);
+    assert.equal(state.work.paymentReceived, false);
     state.work.paymentReceivedDate = new Date();
     const create = async () => {
       const response = await call('', 'sale', 'sales', { workIds: ['wo'] });
