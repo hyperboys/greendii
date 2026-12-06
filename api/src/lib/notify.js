@@ -1,5 +1,5 @@
 const prisma = require('./prisma');
-const nodemailer = require('nodemailer');
+const { getMailer } = require('./mailer');
 const { STEP_ROLE, getStepRoleMapping } = require('./approvalFlow');
 const { expandRoleAliases } = require('./roleAliases');
 
@@ -36,26 +36,8 @@ async function sendLine(lineUserId, text) {
 // Optional env: SMTP_SECURE (true = TLS/465, false = STARTTLS/587), SMTP_FROM
 // User field:   email
 
-let _transporter = null;
-
-function getTransporter() {
-  if (!process.env.SMTP_HOST) return null;
-  if (!_transporter) {
-    _transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: parseInt(process.env.SMTP_PORT || '587', 10),
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-  }
-  return _transporter;
-}
-
 async function sendEmail(to, subject, text) {
-  const t = getTransporter();
+  const t = getMailer();
   if (!t || !to) return false;
   try {
     await t.sendMail({

@@ -52,6 +52,37 @@ Greendii/
 
 ## Quick Start
 
+### Email SMTP fallback (Resend to Gmail)
+
+WO emails and email notifications share the same SMTP sender. Keep the existing
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`
+settings pointed at Resend. Add the following API environment variables to
+enable Gmail fallback, then restart/redeploy the API:
+
+```env
+SMTP_FALLBACK_HOST=smtp.gmail.com
+SMTP_FALLBACK_PORT=587
+SMTP_FALLBACK_SECURE=false
+SMTP_FALLBACK_USER=your-account@gmail.com
+SMTP_FALLBACK_PASS=your-google-app-password
+SMTP_FALLBACK_FROM=your-account@gmail.com
+```
+
+Use a Google App Password, not the Gmail sign-in password. Two-step verification
+and account policy support for App Passwords are required. Store credentials in
+deployment secrets, never source control. The fallback From address must be the
+Gmail account or an authorized sender alias; if omitted, it defaults to
+`SMTP_FALLBACK_USER`. Reply-To retains the original sender unless already set.
+
+Each message tries primary SMTP first. Only an explicit SMTP rejection indicating
+a daily/monthly sending quota or an exceeded sending quota/limit triggers one
+fallback attempt. Timeouts, authentication errors, invalid recipients,
+recipient mailbox quotas and generic rate-limit errors do not trigger fallback.
+If Gmail also fails, normal failure handling applies (WO Email Log records a
+failed send). Gmail has its own sending limits. Leaving `SMTP_FALLBACK_HOST`
+unset disables fallback and preserves primary-only behavior. No database
+migration is needed.
+
 ### Inserting Sale notes and detail lines
 
 Quotation create/edit and Work Order forms have a **+** button beside each note

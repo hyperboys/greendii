@@ -2,7 +2,7 @@ const router = require('express').Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs/promises');
-const nodemailer = require('nodemailer');
+const { getMailer } = require('../lib/mailer');
 const prisma = require('../lib/prisma');
 const { bangkokDateRange } = require('../lib/timezone');
 const { authenticate, requireRole } = require('../middleware/auth');
@@ -237,19 +237,6 @@ async function buildGeneratedPdfBytes(attachment, req, workOrder) {
     return pdf;
   }
   throw new Error('unknown generated attachment type');
-}
-
-function getMailer() {
-  if (!process.env.SMTP_HOST) return null;
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: parseInt(process.env.SMTP_PORT || '587', 10),
-    secure: process.env.SMTP_SECURE === 'true',
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  });
 }
 
 async function updateEmailHistory(recipients, customerId) {
