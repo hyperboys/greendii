@@ -103,7 +103,7 @@ test("BI payment date follows customer credit and billing date, remains editable
     } },
     "next/link": { default: () => null },
     "next/navigation": { useRouter: () => ({ push: value => { destination = value; } }) },
-    "@/lib/api": { ArApi: {
+    "@/lib/api": { prefetchApiReads() {}, ArApi: {
       createBillingNote: async input => { saved = input; return { id: "created" }; },
       updateBillingNote: async (id, input) => { saved = input; return { id }; },
     } },

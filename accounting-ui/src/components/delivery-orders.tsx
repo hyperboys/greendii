@@ -4,7 +4,7 @@ import { ManualSubmitForm } from "@/components/manual-submit-form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AccountingLookupApi, AccountingSettingsApi, ArApi } from "@/lib/api";
+import { AccountingLookupApi, AccountingSettingsApi, ArApi, prefetchApiReads } from "@/lib/api";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
 import { canUseAccounting } from "@/lib/accounting-access";
 import { branchDefaults, customerBranchOptions, type AccountCustomer } from "@/lib/account-customers";
@@ -131,6 +131,7 @@ export function DeliveryOrders({ mode = "list", recordId }: { mode?: "list" | "n
       })) };
       const result = mode === "edit" && recordId
         ? await ArApi.updateDeliveryOrder(recordId, payload) : await ArApi.createDeliveryOrder(payload);
+      prefetchApiReads(() => ArApi.getDeliveryOrder(result.id));
       router.push(`${listHref}/${result.id}`);
     } catch (err) { setError(errorMessage(err)); }
     finally { savingRef.current = false; setSaving(false); }

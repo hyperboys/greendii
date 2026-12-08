@@ -4,7 +4,7 @@ import { ManualSubmitForm } from "@/components/manual-submit-form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AccountingSettingsApi } from "@/lib/api";
+import { AccountingSettingsApi, prefetchApiReads } from "@/lib/api";
 import { canUseAccounting } from "@/lib/accounting-access";
 import { useAccountingAccess } from "./accounting-access-provider";
 import { DateInput } from "./date-input";
@@ -94,6 +94,7 @@ export function ChequePayments({ mode = "list", recordId }: { mode?: "list" | "n
     if (!source) { setError("กรุณาเลือก PV และรอข้อมูลต้นทางให้โหลดสำเร็จ"); return; }
     await run(async () => {
       const result = mode === "edit" && recordId ? await api.update(recordId, form) : await api.create({ ...form, requestKey: requestKey.current });
+      prefetchApiReads(() => api.get(result.id));
       router.push(`${base}/${result.id}`);
     });
   }

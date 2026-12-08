@@ -5,7 +5,7 @@ import { AccountingApprovalPanel } from "@/components/accounting-approval-panel"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ApApi, AccountingLookupApi, AccountingSettingsApi } from "@/lib/api";
+import { ApApi, AccountingLookupApi, AccountingSettingsApi, prefetchApiReads } from "@/lib/api";
 import { Plus, Printer, Search } from "lucide-react";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
 import { canUseAccounting } from "@/lib/accounting-access";
@@ -19,7 +19,7 @@ import { DateInput } from "@/components/date-input";
 import { formatAccountingDate, formatAccountingDateTime } from "@/lib/accounting-date";
 import { getStoredUser } from "@/lib/auth";
 import { poStatusLabels, poActionLabels, poHistoryLabels, purchaseOrderActions, type PurchaseOrderAction } from "@/lib/accounting-purchase-orders";
-import { legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { AccountingApprovalApi, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 import { PurchaseOrderInformation } from "@/components/purchase-order-information";
 
 const todayBangkok = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
@@ -131,6 +131,7 @@ export function PurchaseOrders({
     setLoading(true);
     setErrorMsg("");
     try {
+      if (mode === "view" && recordId) prefetchApiReads(() => AccountingApprovalApi.detail("po", recordId));
       const [supplierRows, detail] = await Promise.all([
         (mode === "new" && canCreate) || (mode === "edit" && canUpdate)
           ? AccountingLookupApi.getSuppliers() : Promise.resolve(null),
@@ -303,6 +304,7 @@ export function PurchaseOrders({
       const warning = followUpErrors.length > 0
         ? `?notice=${encodeURIComponent(`บันทึก PO ${saved.poNo} แล้ว แต่แนบไฟล์ไม่สำเร็จ: ${followUpErrors.join("; ")}`)}`
         : "";
+      prefetchApiReads(() => ApApi.getPurchaseOrder(saved.id), () => AccountingApprovalApi.detail("po", saved.id));
       router.push(`/ap/vouchers/${encodeURIComponent(saved.id)}${warning}`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "บันทึกใบสั่งซื้อไม่สำเร็จ");

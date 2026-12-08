@@ -1,12 +1,12 @@
 "use client";
 import { ManualSubmitForm } from "@/components/manual-submit-form";
 import { AccountingApprovalPanel } from "@/components/accounting-approval-panel";
-import { isEditableArDocument, legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { AccountingApprovalApi, isEditableArDocument, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AccountingLookupApi, ArApi } from "@/lib/api";
+import { AccountingLookupApi, ArApi, prefetchApiReads } from "@/lib/api";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
 import { canUseAccounting } from "@/lib/accounting-access";
 import { branchDefaults, customerBranchOptions, invoiceDueDate, type AccountCustomer } from "@/lib/account-customers";
@@ -82,6 +82,7 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
         if (current) setRows(Array.isArray(result) ? result : result.items);
         return;
       }
+      if (mode === "view" && recordId) prefetchApiReads(() => AccountingApprovalApi.detail("invoice", recordId));
       const [document, lookups] = await Promise.all([
         recordId ? ArApi.getInvoice(recordId) : Promise.resolve(null),
         isForm ? Promise.all([AccountingLookupApi.getCustomers(), AccountingLookupApi.getProducts()]) : Promise.resolve(null),
@@ -195,6 +196,7 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
     busy.current = true; setSaving(true); setError("");
     try {
       const result = mode === "edit" && recordId ? await ArApi.updateInvoice(recordId, form) : await ArApi.createInvoice(form);
+      prefetchApiReads(() => ArApi.getInvoice(result.id), () => AccountingApprovalApi.detail("invoice", result.id));
       router.push(`${base}/${result.id}`);
     } catch (error) { setError(message(error)); }
     finally { busy.current = false; setSaving(false); }

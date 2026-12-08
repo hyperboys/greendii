@@ -7,21 +7,21 @@ const ts = require("typescript");
 
 function fixture(browser = true) {
   const calls = [];
-  let token = "session-a";
+  let token = "session-a", clock = 0;
   const module = { exports: {} };
   const filename = path.join(__dirname, "..", "src", "lib", "api.ts");
   const code = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   vm.runInNewContext(code, {
-    module, exports: module.exports, URLSearchParams,
+    module, exports: module.exports, URLSearchParams, Date: { now: () => clock },
     ...(browser ? { window: {}, localStorage: { getItem: () => token } } : {}),
     fetch: (endpoint, options) => new Promise((resolve, reject) => {
       calls.push({ endpoint, options, reject,
         finish: (data, ok = true) => resolve({ ok, status: ok ? 200 : 503, json: async () => data }) });
     }),
   });
-  return { api: module.exports, calls, setToken: value => { token = value; } };
+  return { api: module.exports, calls, setToken: value => { token = value; }, advance: ms => { clock += ms; } };
 }
 
 test("Concurrent identical Accounting reads make one request; completed reads always fetch again", async () => {
@@ -119,4 +119,54 @@ test("A failed write also releases reads started while it was pending", async ()
   calls[1].finish({ version: "during" });
   calls[2].finish({ version: "current" });
   await Promise.all([during, retryRead]);
+});
+
+test("Prefetched reads are reused once by the next page, expire, and are discarded by writes", async () => {
+  const { api, calls, advance } = fixture();
+  api.prefetchApiReads(() => api.apiFetch("/api/doc"), () => api.apiFetch("/api/approval"));
+  assert.equal(calls.length, 2);
+  calls[0].finish({ id: "doc" });
+  calls[1].finish({ id: "approval" });
+  await new Promise(resolve => setImmediate(resolve));
+  api.prefetchApiReads(() => api.apiFetch("/api/approval"));
+  assert.equal(calls.length, 2, "prefetching again keeps the unused prefetched read");
+  assert.equal((await api.apiFetch("/api/doc")).id, "doc");
+  assert.equal((await api.apiFetch("/api/approval")).id, "approval");
+  assert.equal(calls.length, 2);
+  const fresh = api.apiFetch("/api/doc");
+  assert.equal(calls.length, 3, "a prefetched result is handed out only once");
+  calls[2].finish({});
+  await fresh;
+
+  api.prefetchApiReads(() => api.apiFetch("/api/doc"));
+  calls[3].finish({ version: "old" });
+  await new Promise(resolve => setImmediate(resolve));
+  advance(10_000);
+  const expired = api.apiFetch("/api/doc");
+  assert.equal(calls.length, 5, "expired prefetches are not used");
+  calls[4].finish({});
+  await expired;
+
+  api.prefetchApiReads(() => api.apiFetch("/api/doc"));
+  calls[5].finish({ version: "before-save" });
+  await new Promise(resolve => setImmediate(resolve));
+  const save = api.apiFetch("/api/doc", { method: "PUT", body: "{}" });
+  calls[6].finish({});
+  await save;
+  const afterSave = api.apiFetch("/api/doc");
+  assert.equal(calls.length, 8, "writes discard prefetched reads");
+  calls[7].finish({ version: "after-save" });
+  assert.equal((await afterSave).version, "after-save");
+});
+
+test("Failed prefetches are not unhandled and later reads retry", async () => {
+  const { api, calls } = fixture();
+  api.prefetchApiReads(() => api.apiFetch("/api/doc"));
+  calls[0].finish({ message: "Unavailable" }, false);
+  await new Promise(resolve => setImmediate(resolve));
+  await assert.rejects(api.apiFetch("/api/doc"), /Unavailable/);
+  const retry = api.apiFetch("/api/doc");
+  assert.equal(calls.length, 2);
+  calls[1].finish({});
+  await retry;
 });

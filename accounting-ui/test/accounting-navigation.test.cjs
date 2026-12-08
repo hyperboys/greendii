@@ -275,6 +275,11 @@ test("Access refresh keeps same-session children mounted, rejects revocation/err
         if (!(index in states)) states[index] = initial;
         return [states[index], value => { states[index] = typeof value === "function" ? value(states[index]) : value; }];
       },
+      useRef(initial) {
+        const index = cursor++;
+        if (!(index in states)) states[index] = { current: initial };
+        return states[index];
+      },
       useEffect(callback, deps) {
         const index = cursor++;
         const previous = effects[index];
@@ -339,7 +344,7 @@ test("Access refresh keeps same-session children mounted, rejects revocation/err
 });
 
 test("Cached access for the same session renders immediately, is revalidated by /me and ignored for other sessions", async () => {
-  let token = "session-1";
+  let token = "session-1", pathname = "/dashboard", clock = 0;
   const states = [], effects = [], pendingEffects = [], requests = [];
   const storage = new Map();
   let cursor = 0;
@@ -352,6 +357,11 @@ test("Cached access for the same session renders immediately, is revalidated by 
         if (!(index in states)) states[index] = initial;
         return [states[index], value => { states[index] = typeof value === "function" ? value(states[index]) : value; }];
       },
+      useRef(initial) {
+        const index = cursor++;
+        if (!(index in states)) states[index] = { current: initial };
+        return states[index];
+      },
       useEffect(callback, deps) {
         const index = cursor++;
         const previous = effects[index];
@@ -360,7 +370,7 @@ test("Cached access for the same session renders immediately, is revalidated by 
         }
       },
     },
-    "next/navigation": { usePathname: () => "/dashboard", useRouter: () => router },
+    "next/navigation": { usePathname: () => pathname, useRouter: () => router },
     "@/lib/accounting-access": {
       ...policy, AccountingAccessApi: { me: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) },
     },
@@ -375,6 +385,7 @@ test("Cached access for the same session renders immediately, is revalidated by 
       },
     },
     Error,
+    Date: { now: () => clock },
   });
   const children = React.createElement("div", null, "Protected content");
   const render = () => { cursor = 0; const tree = AccountingAccessProvider({ children }); pendingEffects.splice(0).forEach(effect => effect()); return tree; };
@@ -393,12 +404,21 @@ test("Cached access for the same session renders immediately, is revalidated by 
   assert.match(renderToStaticMarkup(render()), /ยังไม่ได้รับสิทธิ์ Accounting/, "revocation from /me replaces the cache");
   assert.equal(JSON.parse(storage.get("gd_accounting_access")).access.allowed, false);
 
+  pathname = "/reports";
+  render();
+  assert.equal(requests.length, 2, "navigation within a minute reuses the recent /me check");
+  clock += 60_000;
+  pathname = "/master";
+  render();
+  assert.equal(requests.length, 3, "navigation after a minute revalidates /me");
+  await settle(2, fullAccess);
+
   storage.set("gd_accounting_access", JSON.stringify({ sessionToken: "session-1", access: fullAccess }));
   token = "session-2";
   states.length = 0; effects.length = 0;
   render();
   assert.match(renderToStaticMarkup(render()), /กำลังตรวจสอบสิทธิ์ Accounting/, "another session's cache is ignored");
-  requests[2].reject(new Error("Access service unavailable"));
+  requests[3].reject(new Error("Access service unavailable"));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(storage.has("gd_accounting_access"), false, "failed checks clear the cache");
 });

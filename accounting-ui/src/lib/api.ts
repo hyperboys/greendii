@@ -26,21 +26,58 @@ export function getAuthHeaders(): HeadersInit {
   };
 }
 
+const PREFETCH_TTL_MS = 10_000;
+const prefetchedReads = new Map<string, { request: Promise<unknown>; expiresAt: number }>();
+let prefetching = false;
+
+/**
+ * Starts default reads (e.g. a document and its approval detail) so the page that mounts next
+ * can use them instead of waiting on a new request. Each prefetched result is handed out once,
+ * expires quickly, and is discarded by any write.
+ */
+export function prefetchApiReads(...loads: Array<() => Promise<unknown>>) {
+  prefetching = true;
+  try {
+    for (const load of loads) void load().catch(() => undefined);
+  } finally {
+    prefetching = false;
+  }
+}
+
 export async function apiFetch<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = getAuthHeaders();
   // Share only identical default reads in flight, never settled data or custom requests.
   const shared = typeof window !== "undefined" && Object.keys(options).length === 0;
   const key = JSON.stringify([endpoint, headers]);
+  const now = Date.now();
+  if (shared) {
+    const prefetched = prefetchedReads.get(key);
+    if (prefetched && prefetched.expiresAt > now) {
+      if (!prefetching) prefetchedReads.delete(key);
+      return prefetched.request as Promise<T>;
+    }
+    if (prefetched) prefetchedReads.delete(key);
+  }
   if (shared) {
     const pending = pendingReads.get(key);
-    if (pending) return pending as Promise<T>;
+    if (pending) {
+      if (prefetching) prefetchedReads.set(key, { request: pending, expiresAt: now + PREFETCH_TTL_MS });
+      return pending as Promise<T>;
+    }
   }
   const writing = !["GET", "HEAD"].includes((options.method || "GET").toUpperCase());
-  if (writing) pendingReads.clear();
+  if (writing) {
+    pendingReads.clear();
+    prefetchedReads.clear();
+  }
   const request = fetchApi<T>(endpoint, options, headers);
   if (shared) pendingReads.set(key, request);
+  if (shared && prefetching) prefetchedReads.set(key, { request, expiresAt: now + PREFETCH_TTL_MS });
   const cleanup = () => {
-    if (writing) pendingReads.clear();
+    if (writing) {
+      pendingReads.clear();
+      prefetchedReads.clear();
+    }
     else if (shared && pendingReads.get(key) === request) pendingReads.delete(key);
   };
   void request.then(cleanup, cleanup);

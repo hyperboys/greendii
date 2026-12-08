@@ -1,11 +1,12 @@
 "use client";
 import { ManualSubmitForm } from "@/components/manual-submit-form";
 import { AccountingApprovalPanel } from "@/components/accounting-approval-panel";
-import { legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { AccountingApprovalApi, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 import { StockOpeningInformation } from "@/components/inventory-document-information";
 import { useAccountingDocumentPrint } from "@/components/use-accounting-document-print";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { prefetchApiReads } from "@/lib/api";
 import { useEffect, useRef, useState } from "react";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
 import { canUseAccounting } from "@/lib/accounting-access";
@@ -57,6 +58,7 @@ export function StockOpeningBalances({ mode = "list", recordId }: { mode?: Mode;
         if (current) setRows(data);
         return;
       }
+      if (mode === "view" && recordId) prefetchApiReads(() => AccountingApprovalApi.detail("opening", recordId));
       const options = isForm ? await StockOpeningApi.lookups() : null;
       if (!current) return;
       if (options) setLookups(options);
@@ -116,6 +118,7 @@ export function StockOpeningBalances({ mode = "list", recordId }: { mode?: Mode;
       const saved = doc
         ? await StockOpeningApi.update(doc.id, { ...form, updatedAt: doc.updatedAt })
         : await StockOpeningApi.create({ ...form, requestKey: requestKey.current });
+      prefetchApiReads(() => StockOpeningApi.get(saved.id), () => AccountingApprovalApi.detail("opening", saved.id));
       router.push(`${openingBase}/${encodeURIComponent(saved.id)}`);
     });
   }

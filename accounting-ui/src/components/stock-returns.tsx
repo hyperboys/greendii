@@ -1,11 +1,11 @@
 "use client";
 import { ManualSubmitForm } from "@/components/manual-submit-form";
 import { AccountingApprovalPanel } from "@/components/accounting-approval-panel";
-import { legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { AccountingApprovalApi, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AccountingSettingsApi } from "@/lib/api";
+import { AccountingSettingsApi, prefetchApiReads } from "@/lib/api";
 import { getStoredUser } from "@/lib/auth";
 import { canUseAccounting } from "@/lib/accounting-access";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
@@ -47,6 +47,7 @@ export function StockReturns({ mode = "list", recordId }: { mode?: "list" | "new
         const result = await api.list(query);
         if (current) { setRows(result.data); setTotal(result.total); setPages(result.totalPages); }
       } else if (recordId) {
+        if (mode === "view") prefetchApiReads(() => AccountingApprovalApi.detail("sr", recordId));
         const result = await api.get(recordId); if (!current) return; setDoc(result);
         if (isForm) setForm(returnForm(result));
       } else { requestKey.current = crypto.randomUUID(); if (current) { setDoc(null); setForm(newReturn()); } }
@@ -113,6 +114,7 @@ export function StockReturns({ mode = "list", recordId }: { mode?: "list" | "new
         <ManualSubmitForm className="space-y-4 rounded border bg-white p-4" onSubmit={event => {
           event.preventDefault(); void run(async () => {
             const saved = doc ? await api.update(doc.id, { ...form, updatedAt: doc.updatedAt }) : await api.create({ ...form, requestKey: requestKey.current });
+            prefetchApiReads(() => api.get(saved.id), () => AccountingApprovalApi.detail("sr", saved.id));
             router.push(`${base}/${encodeURIComponent(saved.id)}`);
           });
         }}>

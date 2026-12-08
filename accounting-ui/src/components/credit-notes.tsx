@@ -1,12 +1,12 @@
 "use client";
 import { ManualSubmitForm } from "@/components/manual-submit-form";
 import { AccountingApprovalPanel } from "@/components/accounting-approval-panel";
-import { isEditableArDocument, legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { AccountingApprovalApi, isEditableArDocument, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArApi, AccountingSettingsApi } from "@/lib/api";
+import { ArApi, AccountingSettingsApi, prefetchApiReads } from "@/lib/api";
 import { creditAmounts, creditForm, creditLinesFromSource, creditStatus, newCredit, newCreditLine, type CreditInput, type CreditLine, type CreditNote, type CreditSource } from "@/lib/credit-note";
 import { formatAccountingDate, formatAccountingDateTime } from "@/lib/accounting-date";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
@@ -59,6 +59,7 @@ export function CreditNotes({ mode = "list", recordId }: { mode?: "list" | "new"
     setLoading(true); setLoadError(""); setError(""); setAction(null);
     async function load() {
       if (mode === "list") { const result = await ArApi.getCreditNotes(query); if (current) setRows(result); return; }
+      if (mode === "view" && recordId) prefetchApiReads(() => AccountingApprovalApi.detail("cn", recordId));
       const document = recordId ? await ArApi.getCreditNote(recordId) : null;
       if (!current) return;
       setDoc(document);
@@ -105,6 +106,7 @@ export function CreditNotes({ mode = "list", recordId }: { mode?: "list" | "new"
     busy.current = true; setSaving(true); setError("");
     try {
       const result = mode === "edit" && recordId ? await ArApi.updateCreditNote(recordId, form) : await ArApi.createCreditNote(form);
+      prefetchApiReads(() => ArApi.getCreditNote(result.id), () => AccountingApprovalApi.detail("cn", result.id));
       router.push(`${base}/${result.id}`);
     } catch (error) { setError(message(error)); }
     finally { busy.current = false; setSaving(false); }

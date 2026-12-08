@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AccountingAccess, AccountingAccessApi, canOpenAccountingPath } from "@/lib/accounting-access";
 import { getStoredUser, getSessionToken, logout } from "@/lib/auth";
 import { isPublicAccountingPath } from "@/lib/accounting-navigation";
 
 const AccessContext = createContext<AccountingAccess | null>(null);
 const ACCESS_CACHE_KEY = "gd_accounting_access";
+const ACCESS_REVALIDATE_MS = 60_000;
 
 // The API enforces permissions on every request; the cache only lets the shell render
-// without waiting for /me before page data starts loading. /me always revalidates it.
+// without waiting for /me before page data starts loading. /me revalidates it on focus and on
+// navigation when the last check is more than a minute old.
 function readCachedAccess(sessionToken: string): AccountingAccess | null {
   try {
     const cached = JSON.parse(window.localStorage.getItem(ACCESS_CACHE_KEY) || "null");
@@ -41,6 +43,7 @@ export function AccountingAccessProvider({ children }: { children: React.ReactNo
   const isPublic = isPublicAccountingPath(pathname);
   const [result, setResult] = useState<{ sessionToken: string; access?: AccountingAccess; error?: string } | null>(null);
   const [revision, setRevision] = useState(0);
+  const lastChecked = useRef<{ sessionToken: string; revision: number; at: number } | null>(null);
 
   useEffect(() => {
     if (isPublic) {
@@ -66,16 +69,21 @@ export function AccountingAccessProvider({ children }: { children: React.ReactNo
         const access = await AccountingAccessApi.me();
         if (!cancelled && currentRequest === request) {
           writeCachedAccess(sessionToken, access);
+          lastChecked.current = { sessionToken, revision, at: Date.now() };
           setResult({ sessionToken, access });
         }
       } catch (error) {
         if (!cancelled && currentRequest === request) {
           writeCachedAccess(sessionToken, null);
+          lastChecked.current = null;
           setResult({ sessionToken, error: error instanceof Error ? error.message : "ตรวจสอบสิทธิ์ไม่สำเร็จ" });
         }
       }
     };
-    void refresh();
+    // Route changes reuse a recent check instead of calling /me on every navigation.
+    const checked = lastChecked.current;
+    const recent = checked?.sessionToken === sessionToken && checked.revision === revision && Date.now() - checked.at < ACCESS_REVALIDATE_MS;
+    if (!recent || !cached) void refresh();
     window.addEventListener("focus", refresh);
     return () => {
       cancelled = true;

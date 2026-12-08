@@ -34,11 +34,12 @@ function mount(component, props, api) {
     },
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "next/link": { default: emptyComponent },
-    "@/lib/api": api,
+    "@/lib/api": { prefetchApiReads() {}, ...api },
     "@/lib/auth": { getStoredUser: () => ({ id: "maker" }) },
     "@/components/accounting-access-provider": { useAccountingAccess: () => ({}) },
     "@/lib/accounting-access": { canUseAccounting: () => true },
     "@/lib/accounting-approval": {
+      AccountingApprovalApi: { detail: () => new Promise(() => {}) },
       isEditableArDocument: doc => doc?.status === "draft",
       legacyApprovalControlVisible: () => true,
     },
@@ -250,7 +251,7 @@ test("Invoice form loads SO/WO sources once instead of refetching when the page 
     };
     const imports = {
       react: reactMock, "next/navigation": { useRouter: () => ({ push() {} }) }, "next/link": { default: () => null },
-      "@/lib/api": api, "@/lib/auth": { getStoredUser: () => ({ id: "maker" }) },
+      "@/lib/api": { prefetchApiReads() {}, ...api }, "@/lib/auth": { getStoredUser: () => ({ id: "maker" }) },
       "@/components/accounting-access-provider": { useAccountingAccess: () => ({}) },
       "@/lib/accounting-access": { canUseAccounting: () => true },
       "@/lib/accounting-approval": { isEditableArDocument: doc => doc?.status === "draft", legacyApprovalControlVisible: () => true },

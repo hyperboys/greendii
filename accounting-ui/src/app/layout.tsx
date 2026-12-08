@@ -5,6 +5,7 @@ import { AccountingAccessProvider } from "@/components/accounting-access-provide
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { UnitOptions } from "@/components/unit-options";
+import { BusyOverlay } from "@/components/busy-overlay";
 
 const publicSans = Public_Sans({
   variable: "--font-public-sans",
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <Suspense fallback={<div className="grid min-h-screen place-items-center text-sm text-[#657069]">กำลังโหลด...</div>}>
           <AccountingAccessProvider><AppShell><UnitOptions />{children}</AppShell></AccountingAccessProvider>
+          <BusyOverlay />
         </Suspense>
       </body>
     </html>

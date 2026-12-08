@@ -1,12 +1,12 @@
 "use client";
 import { ManualSubmitForm } from "@/components/manual-submit-form";
 import { AccountingApprovalPanel } from "@/components/accounting-approval-panel";
-import { legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { AccountingApprovalApi, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AccountingSettingsApi } from "@/lib/api";
+import { AccountingSettingsApi, prefetchApiReads } from "@/lib/api";
 import { getStoredUser } from "@/lib/auth";
 import { canUseAccounting } from "@/lib/accounting-access";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
@@ -60,6 +60,7 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
         const result = await api.list(query);
         if (current) { setRows(result.data); setTotal(result.total); setPages(result.totalPages); }
       } else if (recordId) {
+        if (mode === "view") prefetchApiReads(() => AccountingApprovalApi.detail("ps", recordId));
         const result = await api.get(recordId);
         if (!current) return;
         setDoc(result);
@@ -103,6 +104,7 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
     busy.current = true; setSaving(true); setError("");
     try {
       const result = mode === "edit" && recordId ? await api.update(recordId, form) : await api.create({ ...form, requestKey: requestKey.current });
+      prefetchApiReads(() => api.get(result.id), () => AccountingApprovalApi.detail("ps", result.id));
       router.push(`${base}/${result.id}`);
     } catch (error) { setError(message(error)); }
     finally { busy.current = false; setSaving(false); }

@@ -1,12 +1,12 @@
 "use client";
 import { ManualSubmitForm } from "@/components/manual-submit-form";
 import { AccountingApprovalPanel } from "@/components/accounting-approval-panel";
-import { isEditableArDocument, legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { AccountingApprovalApi, isEditableArDocument, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AccountingLookupApi, AccountingSettingsApi, ArApi } from "@/lib/api";
+import { AccountingLookupApi, AccountingSettingsApi, ArApi, prefetchApiReads } from "@/lib/api";
 import { branchDefaults, customerBranchOptions, invoiceDueDate, type AccountCustomer } from "@/lib/account-customers";
 import { billingForm, billingStatus, billingTotal, newBillingNote, type BillingInput, type BillingNote, type BillingSource } from "@/lib/billing-note";
 import { formatAccountingDate, formatAccountingDateTime } from "@/lib/accounting-date";
@@ -62,6 +62,7 @@ export function BillingNotes({ mode = "list", recordId }: { mode?: "list" | "new
         if (current) setRows(result);
         return;
       }
+      if (mode === "view" && recordId) prefetchApiReads(() => AccountingApprovalApi.detail("bi", recordId));
       const [document, cs] = await Promise.all([
         recordId ? ArApi.getBillingNote(recordId) : Promise.resolve(null),
         isForm ? AccountingLookupApi.getCustomers() : Promise.resolve([]),
@@ -114,6 +115,7 @@ export function BillingNotes({ mode = "list", recordId }: { mode?: "list" | "new
     busy.current = true; setSaving(true); setError("");
     try {
       const result = mode === "edit" && recordId ? await ArApi.updateBillingNote(recordId, form) : await ArApi.createBillingNote(form);
+      prefetchApiReads(() => ArApi.getBillingNote(result.id), () => AccountingApprovalApi.detail("bi", result.id));
       router.push(`${base}/${result.id}`);
     } catch (error) { setError(message(error)); }
     finally { busy.current = false; setSaving(false); }

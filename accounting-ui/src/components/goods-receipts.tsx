@@ -1,11 +1,11 @@
 "use client";
 import { ManualSubmitForm } from "@/components/manual-submit-form";
 import { AccountingApprovalPanel } from "@/components/accounting-approval-panel";
-import { legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { AccountingApprovalApi, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AccountingSettingsApi } from "@/lib/api";
+import { AccountingSettingsApi, prefetchApiReads } from "@/lib/api";
 import { getStoredUser } from "@/lib/auth";
 import { canUseAccounting } from "@/lib/accounting-access";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
@@ -52,6 +52,7 @@ export function GoodsReceipts({ mode = "list", recordId }: { mode?: "list" | "ne
         const result = await api.list(query);
         if (current) { setRows(result.data); setTotal(result.total); setPages(result.totalPages); }
       } else if (recordId) {
+        if (mode === "view") prefetchApiReads(() => AccountingApprovalApi.detail("gr", recordId));
         const result = await api.get(recordId);
         if (!current) return;
         setDoc(result);
@@ -125,6 +126,7 @@ export function GoodsReceipts({ mode = "list", recordId }: { mode?: "list" | "ne
           void run(async () => {
             if (!source) throw new Error("กรุณาโหลด PO และตรวจยอดคงเหลือก่อนบันทึก");
             const saved = doc ? await api.update(doc.id, { ...form, updatedAt: doc.updatedAt }) : await api.create({ ...form, requestKey: requestKey.current });
+            prefetchApiReads(() => api.get(saved.id), () => AccountingApprovalApi.detail("gr", saved.id));
             router.push(`${base}/${encodeURIComponent(saved.id)}`);
           });
         }}>

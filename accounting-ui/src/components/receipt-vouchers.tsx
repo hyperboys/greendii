@@ -1,12 +1,12 @@
 "use client";
 import { ManualSubmitForm } from "@/components/manual-submit-form";
 import { AccountingApprovalPanel } from "@/components/accounting-approval-panel";
-import { isEditableArDocument, legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { AccountingApprovalApi, isEditableArDocument, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AccountingLookupApi, AccountingSettingsApi, ArApi } from "@/lib/api";
+import { AccountingLookupApi, AccountingSettingsApi, ArApi, prefetchApiReads } from "@/lib/api";
 import { branchDefaults, customerBranchOptions, type AccountCustomer } from "@/lib/account-customers";
 import { newReceipt, receiptBanks, receiptForm, receiptStatus, receiptTotals, type ReceiptInput, type ReceiptLine, type ReceiptSource, type ReceiptSources, type ReceiptVoucher } from "@/lib/receipt-voucher";
 import { formatAccountingDate, formatAccountingDateTime } from "@/lib/accounting-date";
@@ -64,6 +64,7 @@ export function ReceiptVouchers({ mode = "list", recordId }: { mode?: "list" | "
     setLoading(true); setLoadError(""); setError(""); setAction(null); setFiles([]);
     async function load() {
       if (mode === "list") { const result = await ArApi.getReceiptVouchers(query); if (current) setRows(result); return; }
+      if (mode === "view" && recordId) prefetchApiReads(() => AccountingApprovalApi.detail("rv", recordId));
       const [document, cs] = await Promise.all([
         recordId ? ArApi.getReceiptVoucher(recordId) : Promise.resolve(null),
         isForm ? AccountingLookupApi.getCustomers() : Promise.resolve([]),
@@ -106,6 +107,7 @@ export function ReceiptVouchers({ mode = "list", recordId }: { mode?: "list" | "
     busy.current = true; setSaving(true); setError("");
     try {
       const result = mode === "edit" && recordId ? await ArApi.updateReceiptVoucher(recordId, form) : await ArApi.createReceiptVoucher(form);
+      prefetchApiReads(() => ArApi.getReceiptVoucher(result.id), () => AccountingApprovalApi.detail("rv", result.id));
       router.push(`${base}/${result.id}`);
     } catch (error) { setError(message(error)); }
     finally { busy.current = false; setSaving(false); }

@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { canUseAccounting } from "@/lib/accounting-access";
 import { useAccountingAccess } from "@/components/accounting-access-provider";
 
 export function UnitOptions() {
   const access = useAccountingAccess();
-  const pathname = usePathname();
   const allowed = canUseAccounting(access, "master", "view") ||
     (["ar", "ap", "inventory"] as const).some(module =>
       canUseAccounting(access, module, "create") || canUseAccounting(access, module, "update"));
@@ -35,7 +33,7 @@ export function UnitOptions() {
     void load();
     window.addEventListener("focus", load);
     return () => { current = false; window.removeEventListener("focus", load); };
-  }, [allowed, pathname, revision]);
+  }, [allowed, revision]);
 
   return <>
     <datalist id="accounting-unit-options">
