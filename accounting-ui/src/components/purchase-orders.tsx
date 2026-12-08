@@ -516,25 +516,25 @@ export function PurchaseOrders({
                   <div className="space-y-3">
                     {formData.items.map((item, index) => (
                       <div key={index} className="grid min-w-0 grid-cols-2 gap-2 rounded bg-[#f8faf7] p-3 md:grid-cols-6 xl:grid-cols-12">
-                        <label className={`${fieldClass} min-w-0`}>รหัสสินค้า
+                        <label className={`${fieldClass} min-w-0 md:col-span-2 xl:col-span-2`}>รหัสสินค้า
                           <input className={inputClass} value={item.partNo} onChange={event => setLine(index, { partNo: event.target.value })} />
                         </label>
-                        <label className={`${fieldClass} col-span-2 min-w-0 md:col-span-4 xl:col-span-4`}>รายการ *
+                        <label className={`${fieldClass} col-span-2 min-w-0 md:col-span-4 xl:col-span-6`}>รายการ *
                           <input required className={inputClass} value={item.desc} onChange={event => setLine(index, { desc: event.target.value })} />
                         </label>
-                        <label className={`${fieldClass} min-w-0`}>จำนวน *
+                        <label className={`${fieldClass} min-w-0 md:col-span-2 xl:col-span-2`}>จำนวน *
                           <input required type="number" min="1" step="1" className={inputClass} value={item.qty} onChange={event => setLine(index, { qty: event.target.value })} />
                         </label>
-                        <label className={`${fieldClass} min-w-0`}>หน่วย
+                        <label className={`${fieldClass} min-w-0 md:col-span-2 xl:col-span-2`}>หน่วย
                           <input list="accounting-unit-options" className={inputClass} value={item.unit} onChange={event => setLine(index, { unit: event.target.value })} />
                         </label>
-                        <label className={`${fieldClass} min-w-0`}>ราคา/หน่วย
+                        <label className={`${fieldClass} min-w-0 md:col-span-2 xl:col-span-4`}>ราคา/หน่วย
                           <input required type="number" min="0" step="0.01" className={inputClass} value={item.unitPrice} onChange={event => setLine(index, { unitPrice: event.target.value })} />
                         </label>
-                        <label className={`${fieldClass} min-w-0`}>ส่วนลด
+                        <label className={`${fieldClass} min-w-0 md:col-span-2 xl:col-span-4`}>ส่วนลด
                           <input type="number" min="0" step="0.01" className={inputClass} value={item.discount} onChange={event => setLine(index, { discount: event.target.value })} />
                         </label>
-                        <div className="col-span-2 min-w-0 md:col-span-3 xl:col-span-2">
+                        <div className="col-span-2                         min-w-0 md:col-span-4 xl:col-span-4">
                           <label className={fieldClass}>จำนวนเงิน</label>
                           <p className="mt-1 rounded bg-white px-3 py-2 text-right text-sm font-bold">{purchaseOrderTotals([item], "NO_VAT").taxableAmount.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</p>
                         </div>
