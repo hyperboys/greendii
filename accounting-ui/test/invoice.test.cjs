@@ -262,7 +262,7 @@ test("Invoice overlay prints data only, omits preprinted labels/payment/signatur
   assert.match(html, /TAX ID: 123/);
   assert.match(html, /0　วัน/);
   assert.match(html, /class="iv-items"/);
-  assert.match(html, /text-\[12pt\]/);
+  assert.match(html, /text-\[13pt\]/);
   assert.match(html, /text-\[10pt\]/);
   assert.match(html, /TAX ID: 123/);
   assert.doesNotMatch(html, /<table|<img|<svg|RECEIPT|ผู้รับเงิน|Paid by|<h1|ใบเสร็จ/);
@@ -298,19 +298,21 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
     assert.ok(new RegExp(`style="left:${left}mm;top:${top}mm;[^"]*">${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</div>`).test(html));
   }
   assert.equal((html.match(/class="iv-overlay/g) || []).length, 1);
+  assert.ok(html.includes(`class="iv-item" style="height:${(7 * 21 + 6) * 25.4 / 96}mm"`));
   assert.equal((html.match(/>1\.00<\/div>/g) || []).length, 2);
   assert.equal((html.match(/>Lot<\/div>/g) || []).length, 2);
   assert.match(html, /ห้าหมื่นแปดพันสามร้อยสิบห้าบาทถ้วน/);
   assert.doesNotMatch(html, /Reference Customer สำนักงานใหญ่|\(Lot\)|>0\.00<\/div>|1\/1|SO-HIDDEN/);
   const styles = invoicePrint.InvoicePrintStyles({ allowed: true }).props.children;
-  assert.match(html, /data-print-size="12" class="iv-value iv-single-line" style="left:27\.5mm;top:30mm;width:105mm;height:5\.5mm;font-size:12pt"/);
-  assert.match(html, /data-print-size="12" class="iv-value" style="left:27\.5mm;top:35\.5mm;width:105mm;height:12mm;font-size:12pt"/);
-  assert.match(html, /data-print-size="12" class="iv-value iv-single-line" style="left:53mm;top:24\.5mm;width:39mm;height:5\.5mm;font-size:12pt"/);
-  assert.match(html, /data-print-size="12" class="iv-value iv-single-line" style="left:93mm;top:24\.5mm;width:39\.5mm;height:5\.5mm;font-size:12pt"/);
-  assert.match(styles, /#iv-print-doc \{ font-size: 12pt; \}/);
+  assert.match(html, /data-print-size="13" class="iv-value iv-single-line" style="left:27\.5mm;top:30mm;width:105mm;height:5\.5mm;font-size:13pt"/);
+  assert.match(html, /data-print-size="13" class="iv-value" style="left:27\.5mm;top:35\.5mm;width:105mm;height:12mm;font-size:13pt"/);
+  assert.match(html, /data-print-size="13" class="iv-value iv-single-line" style="left:53mm;top:24\.5mm;width:39mm;height:5\.5mm;font-size:13pt"/);
+  assert.match(html, /data-print-size="13" class="iv-value iv-single-line" style="left:93mm;top:24\.5mm;width:39\.5mm;height:5\.5mm;font-size:13pt"/);
+  assert.match(styles, /#iv-print-doc \{ font-size: 13pt; \}/);
   assert.match(styles, /\.iv-value\.iv-single-line \{ white-space: nowrap; \}/);
   assert.match(styles, /left: 8\.5mm; top: 68\.5mm; width: 185mm/);
   assert.match(styles, /grid-template-columns: 22mm 74\.5mm 7mm 11\.5mm 25mm 22mm 23mm/);
+  assert.match(styles, /line-height: 1\.2;/);
   assert.match(styles, /\.iv-number \{ white-space: nowrap; \}/);
   assert.match(styles, /\.iv-unit \{ padding-left: 3\.5mm; \}/);
   assert.match(styles, /@page \{ size: A4 portrait; margin: 0; \}/);
@@ -319,7 +321,7 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
 test("Invoice pagination reserves footer space and prints long descriptions, units and amounts once", () => {
   const desc = Array.from({ length: 60 }, (_, i) => `Description ${i + 1}`).join("\n");
   const items = [{ ...delivery.newDeliveryOrderLine(), partNo: "LONG", desc, unit: "Lot", qty: 1, unitPrice: 1234.56, discount: 0, amount: 1234.56 }];
-  const pages = deliveryPrint.deliveryOrderPrintPages(items, 40, 24, 450);
+  const pages = deliveryPrint.deliveryOrderPrintPages(items, 40, 21, 450);
   assert.ok(pages.length > 1);
   for (const page of pages) assert.ok(page.reduce((sum, row) => sum + row.height, 0) <= 450);
   assert.equal(pages.flat().map(row => row.item.desc).join("\n"), desc);
@@ -340,7 +342,7 @@ test("Invoice pagination reserves footer space and prints long descriptions, uni
   assert.doesNotMatch(html, />7%<\/div>/);
 });
 
-test("Invoice fit increases default and minimum sizes by one point, fits long values and blocks overflow", async () => {
+test("Invoice fit starts at 13pt, fits long values and blocks overflow", async () => {
   const field = (preferred, maximum) => ({
     dataset: preferred ? { printSize: String(preferred) } : {},
     style: { fontSize: "" }, clientHeight: 20, clientWidth: 100,
@@ -348,7 +350,7 @@ test("Invoice fit increases default and minimum sizes by one point, fits long va
     scrollWidth: 100,
   });
   for (const overflow of [false, true]) {
-    const fields = [field(12, 12), field(12, 10), field(null, 12), field(12, overflow ? 7 : 8)];
+    const fields = [field(13, 13), field(13, 10), field(null, 13), field(13, overflow ? 7 : 8)];
     let effect, fitError;
     const ready = [];
     const { InvoiceDocument } = load(["components", "invoice-document.tsx"], {
@@ -361,7 +363,7 @@ test("Invoice fit increases default and minimum sizes by one point, fits long va
     InvoiceDocument({ document: { ...invoices.newInvoice(), netAmount: 0 }, onReady: value => ready.push(value) });
     effect();
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(fields.map(item => item.style.fontSize), ["12pt", "10pt", "12pt", "8pt"]);
+    assert.deepEqual(fields.map(item => item.style.fontSize), ["13pt", "10pt", "13pt", "8pt"]);
     assert.equal(fitError, overflow);
     assert.deepEqual(ready, [false, !overflow]);
   }
@@ -385,7 +387,7 @@ test("Invoice description wraps at word boundaries without losing input and prev
   }));
   assert.ok(editor.includes(lines.join("\n")));
   const withRemark = { ...delivery.newDeliveryOrderLine(), desc: "Long text ".repeat(120), remark: "Remark preserved", unit: "Lot" };
-  const pages = deliveryPrint.deliveryOrderPrintPages([withRemark], 40, 24, 450, 12, 6, invoiceDescriptionLines);
+  const pages = deliveryPrint.deliveryOrderPrintPages([withRemark], 40, 21, 450, 12, 6, invoiceDescriptionLines);
   assert.ok(pages.length > 1);
   assert.equal(pages.flat().map(row => row.item.desc).join("\n").split("Remark preserved").length - 1, 1);
 });
