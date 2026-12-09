@@ -52,6 +52,14 @@ Greendii/
 
 ## Quick Start
 
+### Work Order read filter
+
+The Work Orders list includes “ทั้งหมด” (default), “ยังไม่ได้เปิดอ่าน” and
+“อ่านแล้ว”. Read status is tracked per user. This filter combines with search,
+document status and Sale filters before pagination; “ล้าง” resets it to “ทั้งหมด”.
+The API accepts `GET /api/workorders?isRead=true` or `isRead=false`; omitting
+`isRead` preserves the unfiltered list.
+
 ### Email SMTP fallback (Resend to Gmail)
 
 WO emails and email notifications share the same SMTP sender. Keep the existing

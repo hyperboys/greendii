@@ -681,8 +681,14 @@ router.get('/by-quotation/:quotationId/previous', authenticate, async (req, res,
 // GET /api/workorders
 router.get('/', authenticate, async (req, res, next) => {
   try {
-    const { status, salesId, isClosed, q, active } = req.query;
+    const { status, salesId, isClosed, isRead, q, active } = req.query;
     const where = {};
+    if (isRead !== undefined) {
+      if (isRead !== 'true' && isRead !== 'false') {
+        throw createHttpError(400, 'สถานะการอ่านไม่ถูกต้อง');
+      }
+      where.readLogs = { [isRead === 'true' ? 'some' : 'none']: { userId: req.user.id } };
+    }
     if (status) where.status = status;
     if (salesId) where.salesId = salesId;
     if (isClosed !== undefined) where.isClosed = isClosed === 'true';

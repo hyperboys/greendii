@@ -174,3 +174,146 @@ test('inserting a work order item keeps the selected position and resequences sa
   assert.equal(saved[20].desc, 'Item 20')
   assert.equal(saved[20].seq, 20)
 })
+
+test('work order read filter defaults to all, resets pagination, and clears with other filters', async () => {
+  const filename = path.join(sourceRoot, 'app', '(app)', 'workorders', 'page.tsx')
+  const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    fileName: filename,
+  }).outputText
+  let state, defaults
+  let effects = []
+  const requests = []
+  const module = { exports: {} }
+  const mocks = {
+    react: {
+      useState: value => [value, () => {}],
+      useEffect: effect => effects.push(effect),
+    },
+    'next/navigation': { useRouter: () => ({ push() {} }) },
+    '@/lib/api': {
+      UsersAPI: { list: async () => [] },
+      WorkOrdersAPI: {
+        listPage: async params => {
+          requests.push(params)
+          return { rows: [], page: Number(params.page), totalPages: 4 }
+        },
+      },
+    },
+    '@/store/auth': { useAuthStore: () => ({ user: { role: 'admin' } }) },
+    '@/store/settings': { useSettingsStore: () => ({ hasPerm: () => false }) },
+    '@/types': loadUiModule('types/index.ts'),
+    '@/lib/persistentListState': {
+      usePersistentListState: (_key, initial) => {
+        defaults = initial
+        state ||= initial
+        return {
+          state, hydrated: true,
+          setState: update => { state = update(state) },
+          clear: () => { state = defaults },
+        }
+      },
+    },
+    'react-hot-toast': { default: { error: message => assert.fail(message) } },
+    '@/components/ListPager': { default: () => null },
+  }
+  const localRequire = name => Object.hasOwn(mocks, name) ? mocks[name]
+    : name.startsWith('@/') ? loadUiModule(`${name.slice(2)}.ts`) : require(name)
+  new Function('require', 'module', 'exports', compiled)(localRequire, module, module.exports)
+  const elements = node => {
+    if (!node || typeof node !== 'object') return []
+    return [node, ...[node.props?.children].flat(Infinity).flatMap(elements)]
+  }
+  const render = async () => {
+    effects = []
+    const tree = module.exports.default()
+    effects.forEach(effect => effect())
+    await Promise.resolve()
+    return elements(tree)
+  }
+  let nodes = await render()
+  const readSelect = () => nodes.find(node => node.props?.['aria-label'] === 'สถานะการอ่าน')
+  assert.equal(readSelect().props.value, '')
+  assert.equal(requests.at(-1).isRead, undefined)
+  assert.deepEqual(elements(readSelect()).filter(node => node.type === 'option').map(node => node.props.children),
+    ['ทั้งหมด', 'ยังไม่ได้เปิดอ่าน', 'อ่านแล้ว'])
+
+  for (const value of ['false', 'true', '']) {
+    state = { ...state, pagination: { ...state.pagination, page: 3 } }
+    readSelect().props.onChange({ target: { value } })
+    assert.equal(state.pagination.page, 1)
+    nodes = await render()
+    assert.equal(requests.at(-1).isRead, value || undefined)
+  }
+  state = { ...state, filters: { search: 'Project', statusFilter: 'approved', salesFilter: 'sales-1', readFilter: 'false' } }
+  nodes = await render()
+  assert.deepEqual(requests.at(-1), { q: 'Project', status: 'approved', salesId: 'sales-1', isRead: 'false', page: '1', pageSize: '20' })
+  nodes.find(node => node.type === 'button' && node.props.children === 'ล้าง').props.onClick()
+  assert.equal(state.filters.readFilter, '')
+  assert.deepEqual(requests.at(-1), { page: '1', pageSize: '20' })
+
+  // Previously saved list state has no read filter.
+  state = { ...defaults, filters: { search: '', statusFilter: '', salesFilter: '' } }
+  nodes = await render()
+  assert.equal(readSelect().props.value, '')
+  assert.equal(requests.at(-1).isRead, undefined)
+})
+
+test('work order API filters per-user read logs before pagination and rejects invalid status', async () => {
+  const { getPagination, paginated } = require('../../api/src/lib/pagination')
+  const documents = [
+    { id: 'read-1', active: true, status: 'approved', salesId: 'sales-1', project: 'Project', readLogs: [{ id: 'log-1', userId: 'current' }] },
+    { id: 'read-2', active: true, status: 'approved', salesId: 'sales-1', project: 'Project', readLogs: [{ id: 'log-2', userId: 'current' }] },
+    { id: 'other-read', active: true, status: 'draft', salesId: 'sales-2', project: 'Other', readLogs: [{ id: 'log-3', userId: 'other' }] },
+    { id: 'unread', active: true, status: 'approved', salesId: 'sales-1', project: 'Project', readLogs: [] },
+    { id: 'inactive', active: false, readLogs: [] },
+  ]
+  const matches = (doc, where) => Object.entries(where).every(([key, value]) => {
+    if (key === 'readLogs') {
+      const found = doc.readLogs.some(log => log.userId === (value.some || value.none).userId)
+      return value.some ? found : !found
+    }
+    if (key === 'OR') return value.some(clause => Object.entries(clause).some(([field, filter]) =>
+      String(doc[field] || '').toLowerCase().includes(filter.contains.toLowerCase())))
+    return doc[key] === value
+  })
+  const prisma = {
+    workOrder: {
+      findMany: async ({ where, include, skip = 0, take }) => documents.filter(doc => matches(doc, where))
+        .slice(skip, take === undefined ? undefined : skip + take)
+        .map(doc => ({ ...doc, readLogs: doc.readLogs.filter(log => log.userId === include.readLogs.where.userId) })),
+      count: async ({ where }) => documents.filter(doc => matches(doc, where)).length,
+    },
+    $transaction: promises => Promise.all(promises),
+  }
+  const start = routeSource.indexOf("router.get('/', authenticate, ")
+  const end = routeSource.indexOf('\n});', start)
+  const handler = vm.runInNewContext(`(${routeSource.slice(start + "router.get('/', authenticate, ".length, end + 2)})`, {
+    prisma, getPagination, paginated,
+    withQuotationIds: item => item,
+    createHttpError: (status, message) => Object.assign(new Error(message), { status }),
+  })
+  const request = async (query, userId = 'current') => {
+    let result, error
+    await handler({ query, user: { id: userId } }, { json: value => { result = value } }, value => { error = value })
+    return { result: JSON.parse(JSON.stringify(result ?? null)), error }
+  }
+  assert.deepEqual((await request({})).result.map(doc => doc.id), ['read-1', 'read-2', 'other-read', 'unread'])
+  assert.deepEqual((await request({ isRead: 'true' })).result.map(doc => doc.id), ['read-1', 'read-2'])
+  assert.deepEqual((await request({ isRead: 'false' })).result.map(doc => doc.id), ['other-read', 'unread'])
+  assert.deepEqual((await request({ isRead: 'true' }, 'other')).result.map(doc => doc.id), ['other-read'])
+  const page = (await request({ isRead: 'true', page: '2', pageSize: '1' })).result
+  assert.equal(page.total, 2)
+  assert.equal(page.totalPages, 2)
+  assert.deepEqual(page.data.map(doc => doc.id), ['read-2'])
+  assert.equal(page.data[0].isRead, true)
+  const combined = (await request({ isRead: 'false', status: 'approved', salesId: 'sales-1', q: 'Project', page: '1', pageSize: '1' })).result
+  assert.equal(combined.total, 1)
+  assert.equal(combined.data[0].id, 'unread')
+  assert.equal(combined.data[0].isRead, false)
+  for (const isRead of ['invalid', '', ['true', 'false']]) {
+    const invalid = await request({ isRead })
+    assert.equal(invalid.error.status, 400)
+    assert.equal(invalid.result, null)
+  }
+})

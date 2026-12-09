@@ -473,6 +473,11 @@ paths:
     get:
       tags: [WorkOrders]
       summary: List work orders
+      parameters:
+        - in: query
+          name: isRead
+          description: Filter read status for the current user; omit to list all work orders.
+          schema: { type: boolean }
       responses:
         "200": { description: Work order list }
     post:
