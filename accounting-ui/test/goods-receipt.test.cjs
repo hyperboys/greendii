@@ -60,7 +60,7 @@ test('GR full pages hide forms from viewers and have evidence source and posting
   assert.match(source, /api\.all\(\{ q: query.q, status: query.status \}\)/);
   assert.match(source, /min="0.001" step="0.001"/);
   assert.match(source, /api\.update\(doc.id, \{ \.\.\.form, updatedAt: doc.updatedAt \}\)/);
-  assert.match(source, /product\.unit\?\.trim\(\) === line.unit\?\.trim\(\)/);
+  assert.match(source, /!lineUnit \|\| product\.unit\?\.trim\(\) === lineUnit/);
 });
   test('GR empty product mapping explains master setup; form attachments retry without creating another receipt', async () => {
     const source = { id: 'po', poNo: 'PO-1', supplier: { name: 'Supplier' }, lines: [
@@ -113,6 +113,59 @@ test('GR full pages hide forms from viewers and have evidence source and posting
     assert.equal(operations.filter(item => item[0] === 'upload').length, 2);
     assert.deepEqual(operations.at(-1), ['navigate', '/ap/vouchers/gr/gr']);
   });
+test('GR quick-creates a missing product with the PO line unit and selects it', async () => {
+  const source = { id: 'po', poNo: 'PO-1', supplier: { name: 'Supplier' }, lines: [
+    { id: 'line', seq: 0, desc: 'Cleaning', unit: 'งาน', productId: null, orderedQty: 1, previouslyReceivedQty: 0, pendingQty: 0, remainingQty: 1 },
+  ] };
+  const form = { ...lib.newReceipt(), poId: 'po', items: [{ poLineId: 'line', productId: '', currentReceiptQty: '' }] };
+  const states = [], created = [];
+  let cursor = 0, allowCreate = true;
+  const { GoodsReceipts } = load(['components', 'goods-receipts.tsx'], {
+    react: { ...React, useEffect() {}, useRef: value => ({ current: value }), useState(initial) {
+      const index = cursor++;
+      if (!(index in states)) states[index] = index === 1 ? form : index === 9 ? source : index === 15 ? false
+        : typeof initial === 'function' ? initial() : initial;
+      return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value; }];
+    } },
+    'next/link': { default: 'a' }, 'next/navigation': { useRouter: () => ({}) },
+    '@/lib/api': { prefetchApiReads() {} }, '@/lib/auth': {},
+    '@/lib/accounting-access': { canUseAccounting: (_access, module, action) => module === 'ap' && (action !== 'create' || allowCreate) },
+    '@/components/accounting-access-provider': { useAccountingAccess: () => ({}) },
+    '@/components/searchable-select': { SearchableSelect: 'selector' }, '@/components/date-input': { DateInput: 'date' },
+    '@/lib/accounting-date': dates, '@/lib/goods-receipt': { ...lib, GoodsReceiptsApi: {
+      createProduct: async input => { created.push(input); return { id: 'new-product', code: input.code, name: input.name, unit: 'งาน', productType: input.productType }; },
+    } },
+  });
+  const elements = node => React.isValidElement(node) ? [node, ...React.Children.toArray(node.props.children).flatMap(elements)] : [];
+  const text = node => [].concat(node.props.children).join('');
+  const render = () => { cursor = 0; return elements(GoodsReceipts({ mode: 'new' })); };
+  allowCreate = false;
+  assert.ok(!render().some(node => node.type === 'button' && /เพิ่มสินค้า \/ บริการใหม่/.test(text(node))));
+  allowCreate = true;
+  render().find(node => node.type === 'button' && /เพิ่มสินค้า \/ บริการใหม่/.test(text(node))).props.onClick();
+  let nodes = render();
+  const panel = nodes.find(node => node.props['aria-label'] === 'เพิ่มสินค้า / บริการใหม่');
+  assert.ok(panel);
+  elements(panel).find(node => node.type === 'input' && node.props.maxLength === 100).props.onChange({ target: { value: 'SV-01' } });
+  nodes = render();
+  await nodes.find(node => node.type === 'button' && node.props.children === 'บันทึกและเลือก').props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(plain(created), [{ poId: 'po', poLineId: 'line', code: 'SV-01', name: 'Cleaning', productType: 'service' }]);
+  nodes = render();
+  const selector = nodes.find(node => node.type === 'selector' && node.props.label === 'สินค้า / บริการ');
+  assert.equal(selector.props.value, 'new-product');
+  assert.equal(selector.props.options[0].value, 'new-product');
+  assert.ok(!nodes.some(node => node.props['aria-label'] === 'เพิ่มสินค้า / บริการใหม่'));
+  states[9] = { ...source, lines: [{ ...source.lines[0], unit: '' }] };
+  states[13] = [{ id: 'box', code: 'B', name: 'Box item', unit: 'Box', productType: 'stored' }, { id: 'blank', code: 'N', name: 'No unit', unit: null, productType: 'service' }];
+  nodes = render();
+  assert.deepEqual(nodes.find(node => node.type === 'selector' && node.props.label === 'สินค้า / บริการ').props.options.map(option => option.value), ['box']);
+  nodes.find(node => node.type === 'button' && /เพิ่มสินค้า \/ บริการใหม่/.test(text(node))).props.onClick();
+  nodes = render();
+  const unitInput = nodes.find(node => node.type === 'input' && node.props.list === 'gr-unit-options');
+  assert.ok(unitInput);
+  assert.equal(nodes.find(node => node.type === 'button' && node.props.children === 'บันทึกและเลือก').props.disabled, true);
+});
 test('GR A4 pages retain every line snapshot and clear signatures; CSV uses protected shared serializer', () => {
   const { GoodsReceiptDocument } = load(['components', 'goods-receipt-document.tsx'], {
     '@/lib/accounting-date': dates, '@/lib/goods-receipt': lib,

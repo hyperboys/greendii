@@ -74,12 +74,15 @@ async function receiptData(tx, input, previous) {
     if (source.productId && source.productId !== line.productId) invalid('สินค้า/บริการไม่ตรง mapping PO ที่ล็อกไว้', 409);
     const product = await tx.accountProduct.findUnique({ where: { id: line.productId } });
     if (!product?.active || !['stored', 'manufactured', 'service'].includes(product.productType)) invalid('สินค้า/บริการไม่เปิดใช้งานหรือประเภทไม่รองรับ', 409);
-    if (!source.unit || source.unit.trim() !== String(product.unit || '').trim()) invalid('หน่วยสินค้า/บริการต้องตรง PO ไม่แปลงหน่วยอัตโนมัติ', 409);
+    // Legacy PO lines without a unit take the selected master's unit; otherwise units must match exactly.
+    const sourceUnit = source.unit?.trim() || '', productUnit = String(product.unit || '').trim();
+    if (!productUnit) invalid('สินค้า/บริการต้องระบุหน่วยในข้อมูลหลัก', 409);
+    if (sourceUnit && sourceUnit !== productUnit) invalid('หน่วยสินค้า/บริการต้องตรง PO ไม่แปลงหน่วยอัตโนมัติ', 409);
     if (product.productType !== 'service' && !warehouse) invalid('สินค้าต้องระบุคลังรับ');
     if (qty(line.currentReceiptQty) > qty(source.remainingQty)) invalid('จำนวนรับเกิน PO คงเหลือ (รวมรออนุมัติ)', 409);
     const old = previous?.items.find(item => item.poLineId === line.poLineId && item.productId === line.productId);
     if (old?.productSnapshot?.productType && old.productSnapshot.productType !== product.productType) invalid('ประเภทสินค้า/บริการเปลี่ยนจาก snapshot ต้องตรวจสอบหรือสร้าง GR ใหม่', 409);
-    items.push({ ...line, desc: source.desc, unit: source.unit, orderedQty: source.orderedQty,
+    items.push({ ...line, desc: source.desc, unit: sourceUnit || productUnit, orderedQty: source.orderedQty,
       previouslyReceivedQty: source.previouslyReceivedQty, pendingQty: source.pendingQty,
       remainingQty: (qty(source.remainingQty) - qty(line.currentReceiptQty)) / 1000,
       productSnapshot: old?.productSnapshot || { code: product.code, name: product.name, unit: product.unit, productType: product.productType } });

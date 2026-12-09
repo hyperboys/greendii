@@ -16,6 +16,9 @@ function normalizePurchaseOrderItems(items) {
       || !Number.isFinite(grossAmount) || !Number.isFinite(discount) || discount < 0 || discount > grossAmount) {
       throw Object.assign(new Error(`ข้อมูลจำนวน ราคา หรือส่วนลดในรายการที่ ${index + 1} ไม่ถูกต้อง`), { status: 400 });
     }
+    if (!String(item?.unit || '').trim()) {
+      throw Object.assign(new Error(`กรุณาระบุหน่วยในรายการที่ ${index + 1}`), { status: 400 });
+    }
 
     return {
       seq: index,

@@ -59,6 +59,8 @@ export const GoodsReceiptsApi = {
   sources: (q: string) => apiFetch<ReceiptSourceOption[]>(`${endpoint}/sources?q=${encodeURIComponent(q)}`),
   source: (id: string, excludeId?: string) => apiFetch<ReceiptSource>(`${endpoint}/sources/${encodeURIComponent(id)}${excludeId ? `?excludeId=${encodeURIComponent(excludeId)}` : ""}`),
   lookups: () => apiFetch<{ products: ReceiptProduct[]; warehouses: ReceiptWarehouse[] }>(`${endpoint}/lookups`),
+  createProduct: (input: { poId: string; poLineId: string; code: string; name: string; unit?: string; productType: "stored" | "service" }) => apiFetch<ReceiptProduct>(`${endpoint}/products`, {
+    method: "POST", body: JSON.stringify({ ...input, code: input.code.trim(), name: input.name.trim() }) }),
   create: (input: ReceiptInput) => apiFetch<GoodsReceipt>(endpoint, { method: "POST", body: JSON.stringify(input) }),
   update: (id: string, input: ReceiptInput) => apiFetch<GoodsReceipt>(`${endpoint}/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }),
   action: (doc: GoodsReceipt, action: ReceiptAction, reason: string, cancellationDate: string) => apiFetch<GoodsReceipt>(

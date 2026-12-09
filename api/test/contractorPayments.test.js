@@ -164,7 +164,7 @@ test('PS actual HTTP lifecycle, permissions, cumulative locking, rollback, PV gu
     assert.equal(doc.status, 'approved');
   });
   await t.test('PO edits blocked by reserved PS; legacy cannot change or be silently recalculated', async () => {
-    await call('/purchase-orders/po', { method: 'PUT', body: { supplierId: 'supplier', items: [{ desc: 'Changed', qty: 1, unitPrice: 1 }] }, status: 409 });
+    await call('/purchase-orders/po', { method: 'PUT', body: { supplierId: 'supplier', items: [{ desc: 'Changed', qty: 1, unit: 'Pcs', unitPrice: 1 }] }, status: 409 });
     fixture.state().contractorPaymentRequest.push({ id: 'legacy', lifecycleVersion: 0, psNo: 'OLD', poId: 'po', paymentRound: 50, status: 'draft', items: [], updatedAt: new Date() });
     await call(`${base}/legacy`, { user: 'viewer' });
     await call(`${base}/legacy/cancel`, { method: 'POST', body: { reason: 'No', updatedAt: new Date().toISOString() }, status: 409 });

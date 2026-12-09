@@ -69,10 +69,13 @@ test('Accounts Payable - Purchase Order item validation and totals', () => {
   });
 
   const discountedItems = normalizePurchaseOrderItems([
-    { desc: 'Item', qty: 2, unitPrice: 100, discount: 10 },
+    { desc: 'Item', qty: 2, unit: 'Job', unitPrice: 100, discount: 10 },
   ]);
   assert.deepEqual(calculatePurchaseOrderTotals(discountedItems, 'NO_VAT'), {
     subTotal: 200, discount: 10, vat: 0, netAmount: 190,
+  });
+  assert.throws(() => normalizePurchaseOrderItems([{ desc: 'No unit', qty: 1, unit: '  ', unitPrice: 5 }]), {
+    status: 400, message: /กรุณาระบุหน่วยในรายการที่ 1/,
   });
   assert.throws(() => normalizePurchaseOrderItems([{ desc: 'Invalid', qty: 1, unitPrice: 5, discount: 6 }]), {
     status: 400,

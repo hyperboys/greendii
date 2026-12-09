@@ -39,6 +39,7 @@ export function GoodsReceipts({ mode = "list", recordId }: { mode?: "list" | "ne
   const [action, setAction] = useState<ReceiptAction | null>(null), [reason, setReason] = useState(""), [cancelDate, setCancelDate] = useState(today);
   const [chainManaged, setChainManaged] = useState(false);
   const [userId, setUserId] = useState<string>();
+  const [quickProduct, setQuickProduct] = useState<{ poLineId: string; code: string; name: string; unit: string; productType: "stored" | "service" } | null>(null);
   const print = useAccountingDocumentPrint(doc);
   const guard = useRef(false), requestKey = useRef("");
   const isForm = mode === "new" || mode === "edit", allowedForm = mode === "new" ? can.create : can.update;
@@ -153,28 +154,48 @@ export function GoodsReceipts({ mode = "list", recordId }: { mode?: "list" | "ne
             </div>
             {sourceError && <p role="alert" className="text-red-700">{sourceError}</p>}
             <p className="text-sm text-gray-600">เลือกเฉพาะรายการที่รับครั้งนี้ · กรณี PO ยังไม่ผูกสินค้าให้เลือก master หน่วยตรงกัน · Draft ไม่กันจำนวน ต้องตรวจอีกครั้งเมื่อส่งอนุมัติ</p>
+            <datalist id="gr-unit-options">{[...new Set(products.map(product => product.unit?.trim()).filter(Boolean))].map(unit => <option key={unit} value={unit} />)}</datalist>
             {source?.lines.map(line => {
               const entry = form.items.find(item => item.poLineId === line.id);
-              const options = products.filter(product => Boolean(line.unit?.trim()) && product.unit?.trim() === line.unit?.trim() && (!line.productId || product.id === line.productId));
+              const lineUnit = line.unit?.trim() || "";
+              const options = products.filter(product => Boolean(product.unit?.trim()) && (!lineUnit || product.unit?.trim() === lineUnit) && (!line.productId || product.id === line.productId));
               const savedProduct = doc?.items.find(item => item.poLineId === line.id)?.productSnapshot;
               const change = (patch: Partial<ReceiptInput["items"][number]>) => setForm({ ...form, items: form.items.map(item => item.poLineId === line.id ? { ...item, ...patch } : item) });
               return <section key={line.id} className="min-w-0 space-y-3 rounded border p-3">
                 <label className="flex items-start gap-2 font-semibold"><input type="checkbox" checked={Boolean(entry)} onChange={event => setForm({ ...form,
                   items: event.target.checked ? [...form.items, { poLineId: line.id, productId: line.productId || "", currentReceiptQty: "" }] : form.items.filter(item => item.poLineId !== line.id) })} />
-                  <span className="min-w-0 break-words">{line.seq + 1}. {line.desc} · {line.unit}</span></label>
-                {!line.unit?.trim() && <p role="alert" className="text-red-700">PO line นี้ไม่มีหน่วย ต้องตรวจสอบต้นทางก่อนรับสินค้า</p>}
+                  <span className="min-w-0 break-words">{line.seq + 1}. {line.desc}{lineUnit ? ` · ${lineUnit}` : ""}</span></label>
+                {!lineUnit && <p role="status" className="text-sm text-amber-800">PO line นี้ไม่มีหน่วย · เลือกสินค้า / บริการที่ถูกต้อง ระบบจะใช้หน่วยของข้อมูลหลักใน GR</p>}
                 <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">{[["สั่ง", line.orderedQty], ["รับแล้ว", line.previouslyReceivedQty], ["รอตรวจอื่น", line.pendingQty], ["คงเหลือรับได้", line.remainingQty]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="font-bold">{number(value)}</dd></div>)}</dl>
                 {entry && <div className="grid gap-3 sm:grid-cols-2">
                   <SearchableSelect label="สินค้า / บริการ" required value={entry.productId} selectedLabel={products.find(row => row.id === entry.productId)?.name || (savedProduct ? `${savedProduct.code} · ${savedProduct.name}` : undefined)}
-                    options={options.map(product => ({ value: product.id, label: `${product.code} · ${product.name} · ${product.productType === "service" ? "บริการ" : "สินค้า"}` }))}
-                    placeholder="เลือก master หน่วยตรง PO" searchPlaceholder="ค้นหาสินค้า / บริการ" onChange={productId => change({ productId })} />
+                    options={options.map(product => ({ value: product.id, label: `${product.code} · ${product.name} · ${product.productType === "service" ? "บริการ" : "สินค้า"}${lineUnit ? "" : ` · ${product.unit}`}` }))}
+                    placeholder={lineUnit ? "เลือก master หน่วยตรง PO" : "เลือกสินค้า / บริการ"} searchPlaceholder="ค้นหาสินค้า / บริการ" onChange={productId => change({ productId })} />
                   {!options.length && <p role="alert" className="text-sm text-amber-800 sm:col-span-2">
-                    {line.productId ? "ไม่พบสินค้าที่ PO ผูกไว้ซึ่งเปิดใช้งานและมีหน่วยตรงกัน กรุณาตรวจสอบสินค้าในข้อมูลหลัก" : `ไม่มีสินค้า / บริการที่เปิดใช้งานและใช้หน่วย ${line.unit || "ที่ระบุใน PO"} กรุณาเพิ่มหรือตรวจสอบข้อมูลหลัก`}
+                    {line.productId ? "ไม่พบสินค้าที่ PO ผูกไว้ซึ่งเปิดใช้งานและมีหน่วยตรงกัน กรุณาตรวจสอบสินค้าในข้อมูลหลัก" : (lineUnit ? `ไม่มีสินค้า / บริการที่เปิดใช้งานและใช้หน่วย ${lineUnit} กรุณาเพิ่มหรือตรวจสอบข้อมูลหลัก` : "ไม่มีสินค้า / บริการที่เปิดใช้งานและระบุหน่วย กรุณาเพิ่มหรือตรวจสอบข้อมูลหลัก")}
                     {" · "}<Link className="text-blue-700 underline" href="/master?tab=products" target="_blank">เปิดสินค้า &amp; บริการ</Link>
                     {" · "}<button type="button" className="text-blue-700 underline" onClick={() => void run(async () => {
                       const result = await api.lookups(); setProducts(result.products); setWarehouses(result.warehouses);
                     })}>โหลดรายการสินค้าใหม่</button>
                   </p>}
+                  {!line.productId && can.create && (quickProduct?.poLineId !== line.id
+                    ? <p className="sm:col-span-2"><button type="button" className="text-sm text-blue-700 underline" onClick={() => setQuickProduct({ poLineId: line.id, code: "", name: line.desc || "", unit: "", productType: "service" })}>+ เพิ่มสินค้า / บริการใหม่{lineUnit ? ` (หน่วย ${lineUnit})` : ""}</button></p>
+                    : <div className="grid gap-3 rounded border border-blue-200 bg-blue-50 p-3 sm:col-span-2 sm:grid-cols-2" aria-label="เพิ่มสินค้า / บริการใหม่">
+                      <p className="font-semibold sm:col-span-2">เพิ่มสินค้า / บริการใหม่ในข้อมูลหลัก{lineUnit ? ` · หน่วย ${lineUnit}` : ""}</p>
+                      <label>รหัส *<input maxLength={100} className={control} value={quickProduct.code} onChange={event => setQuickProduct({ ...quickProduct, code: event.target.value })} /></label>
+                      <label>ประเภท *<select className={control} value={quickProduct.productType} onChange={event => setQuickProduct({ ...quickProduct, productType: event.target.value as "stored" | "service" })}>
+                        <option value="service">บริการ (ไม่เพิ่ม Stock)</option><option value="stored">สินค้า (เพิ่ม Stock)</option></select></label>
+                      {!lineUnit && <label>หน่วย *<input list="gr-unit-options" maxLength={100} className={control} value={quickProduct.unit} onChange={event => setQuickProduct({ ...quickProduct, unit: event.target.value })} /></label>}
+                      <label className={lineUnit ? "sm:col-span-2" : ""}>ชื่อ *<input maxLength={500} className={control} value={quickProduct.name} onChange={event => setQuickProduct({ ...quickProduct, name: event.target.value })} /></label>
+                      <div className="flex gap-2 sm:col-span-2">
+                        <button type="button" className={primary} disabled={busy || !quickProduct.code.trim() || !quickProduct.name.trim() || (!lineUnit && !quickProduct.unit.trim())} onClick={() => void run(async () => {
+                          const created = await api.createProduct({ poId: form.poId, poLineId: line.id, code: quickProduct.code, name: quickProduct.name, productType: quickProduct.productType, ...(lineUnit ? {} : { unit: quickProduct.unit }) });
+                          setProducts(rows => [created, ...rows.filter(row => row.id !== created.id)]);
+                          change({ productId: created.id }); setQuickProduct(null);
+                        })}>บันทึกและเลือก</button>
+                        <button type="button" className={button} onClick={() => setQuickProduct(null)}>ยกเลิก</button>
+                      </div>
+                    </div>)}
                   <label>จำนวนรับครั้งนี้ *<input required type="number" min="0.001" step="0.001" max={Number(line.remainingQty)} className={control} value={entry.currentReceiptQty} onChange={event => change({ currentReceiptQty: event.target.value })} /></label>
                   {products.find(product => product.id === entry.productId)?.productType !== "service" && <>
                     <p className="text-sm text-amber-800 sm:col-span-2">ต้นทุนต่อหน่วยรับเข้า = สุทธิหลังส่วนลด ไม่รวม VAT รวมค่าขนส่ง/ค่าใช้จ่ายที่เป็นต้นทุนสินค้าที่จัดสรรและตรวจสอบแล้ว ไม่เดาหรือจัดสรรอัตโนมัติ ว่าง = ยังไม่ตีมูลค่า; หากมีฐาน Moving Average แล้วต้องระบุต้นทุนพร้อมหลักฐานก่อนอนุมัติ</p>

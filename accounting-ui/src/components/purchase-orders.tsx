@@ -527,8 +527,8 @@ export function PurchaseOrders({
                         <label className={`${fieldClass} min-w-0 md:col-span-2 xl:col-span-2`}>จำนวน *
                           <input required type="number" min="1" step="1" className={inputClass} value={item.qty} onChange={event => setLine(index, { qty: event.target.value })} />
                         </label>
-                        <label className={`${fieldClass} min-w-0 md:col-span-2 xl:col-span-2`}>หน่วย
-                          <input list="accounting-unit-options" className={inputClass} value={item.unit} onChange={event => setLine(index, { unit: event.target.value })} />
+                        <label className={`${fieldClass} min-w-0 md:col-span-2 xl:col-span-2`}>หน่วย *
+                          <input required list="accounting-unit-options" className={inputClass} value={item.unit} onChange={event => setLine(index, { unit: event.target.value })} />
                         </label>
                         <label className={`${fieldClass} min-w-0 md:col-span-2 xl:col-span-4`}>ราคา/หน่วย
                           <input required type="number" min="0" step="0.01" className={inputClass} value={item.unitPrice} onChange={event => setLine(index, { unitPrice: event.target.value })} />

@@ -9,6 +9,7 @@ const { boundedText } = require('../lib/contractorPayment');
 const { generateNextRunningNumber } = require('../lib/runningNumber');
 const { getPagination, paginated } = require('../lib/pagination');
 const { GR_INCLUDE, GR_STATUSES, receiptInput, lockReceipt, receiptSource, receiptData, postReceipt, receiptAudit } = require('../lib/goodsReceipt');
+const { validateProduct, audit: masterAudit, conflict } = require('../lib/accountingMaster');
 router.use(authenticate);
 function permit(action) {
   return async (req, res, next) => {
@@ -39,6 +40,28 @@ router.get('/lookups', permit('view'), async (req, res, next) => {
     ]);
     res.json({ products, warehouses });
   } catch (error) { next(error); }
+});
+// GR makers may add a missing product/service, but only for an unlinked line of an approved PO and with that line's unit
+// (a unit from the request is accepted only for legacy PO lines that have none).
+router.post('/products', permit('create'), async (req, res, next) => {
+  try {
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const poId = boundedText(body.poId, 'PO', true, 100), poLineId = boundedText(body.poLineId, 'PO line', true, 100);
+    if (!['stored', 'service'].includes(body.productType)) invalid('ประเภทสินค้า / บริการไม่ถูกต้อง');
+    const saved = await prisma.$transaction(async tx => {
+      const { lines } = await receiptSource(tx, poId);
+      const line = lines.find(row => row.id === poLineId);
+      if (!line) invalid('ไม่พบ PO line', 404);
+      if (line.productId) invalid('PO line นี้ผูกสินค้าแล้ว', 409);
+      const unit = line.unit?.trim() || boundedText(body.unit, 'หน่วย', true, 100);
+      const data = validateProduct({ code: body.code, name: body.name, unit, productType: body.productType, active: true });
+      const product = await tx.accountProduct.create({ data });
+      await masterAudit(tx, req, 'account_product', null, product, 'create');
+      return product;
+    }, { isolationLevel: 'Serializable' });
+    const { id, code, name, unit, productType } = saved;
+    res.status(201).json({ id, code, name, unit, productType });
+  } catch (error) { next(conflict(error)); }
 });
 router.get('/sources', permit('view'), async (req, res, next) => {
   try {

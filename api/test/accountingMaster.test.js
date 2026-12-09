@@ -146,7 +146,7 @@ test('All six master HTTP routers persist complete records, paginate, audit, enf
     assert.equal((await request('accounting-access/lookups/customers', 'GET', undefined, 'ar')).status, 200);
     assert.equal((await (await request('accounting-access/lookups/customers', 'GET', undefined, 'ar')).json()).length, 0);
     const supplier = await (await request('suppliers', 'POST', { code: 'V-PO', name: 'Original Supplier', taxId: '1234567890123' })).json();
-    const poPayload = { supplierId: supplier.id, items: [{ desc: 'Manual item', qty: 1, unitPrice: 100 }], vatConfig: 'NO_VAT' };
+    const poPayload = { supplierId: supplier.id, items: [{ desc: 'Manual item', qty: 1, unit: 'Pcs', unitPrice: 100 }], vatConfig: 'NO_VAT' };
     const poResponse = await request('ap/purchase-orders', 'POST', poPayload);
     assert.equal(poResponse.status, 201);
     const po = await poResponse.json();

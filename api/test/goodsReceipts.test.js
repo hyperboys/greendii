@@ -87,6 +87,29 @@ test('GR actual HTTP authoritative receipt reservation mapping approval stock re
     await create(input(1), 409);
     state().warehouse[0].active = true;
   });
+  await t.test('GR makers quick-create a product only for an unlinked PO line using the line unit', async () => {
+    const product = (patch = {}, options = {}) => call(`${root}/products`, { method: 'POST',
+      body: { poId: 'po', poLineId: 'line', code: 'NEW-SVC', name: 'New service', productType: 'service', ...patch }, ...options });
+    await product({}, { user: 'viewer', status: 403 });
+    await product({ poLineId: 'line2' }, { status: 409 });
+    await product({ poLineId: 'missing' }, { status: 404 });
+    await product({ productType: 'manufactured' }, { status: 400 });
+    const created = await product({ unit: 'Forged' }, { status: 201 });
+    assert.deepEqual({ ...created, id: undefined }, { id: undefined, code: 'NEW-SVC', name: 'New service', unit: 'Pcs', productType: 'service' });
+    assert.equal(state().accountProduct.find(row => row.id === created.id).active, true);
+    assert.ok(state().auditLog.some(row => row.entityType === 'account_product' && row.entityId === created.id && row.action === 'create'));
+    state().accountProduct.splice(state().accountProduct.findIndex(row => row.id === created.id), 1);
+    state().purchaseOrder[0].items[0].unit = '';
+    try {
+      await product({}, { status: 400 });
+      const legacy = await product({ code: 'LEGACY-SVC', unit: 'Job' }, { status: 201 });
+      assert.equal(legacy.unit, 'Job');
+      state().accountProduct.splice(state().accountProduct.findIndex(row => row.id === legacy.id), 1);
+      const doc = await create(input(1, { warehouseId: '', items: [{ poLineId: 'line', productId: 'service', currentReceiptQty: 1 }] }));
+      assert.equal(doc.items[0].unit, 'Job');
+      await call(`${root}/${doc.id}/cancel`, { method: 'POST', body: { updatedAt: doc.updatedAt, reason: 'Test reason', cancellationDate: '2026-10-27' } });
+    } finally { state().purchaseOrder[0].items[0].unit = 'Pcs'; }
+  });
   await t.test('evidence binding type permission revision cleanup and submission reservation', async () => {
     await act(first, 'submit', { status: 400 });
     await attach(first, { user: 'viewer', status: 403 });
