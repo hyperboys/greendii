@@ -188,8 +188,16 @@ test('SO HTTP lifecycle validates Drafts, preserves lines, guards linked invoice
   assert.equal(noVat.items[0].partNo, 'P-SNAPSHOT');
   assert.equal((await request('', 'POST', { ...moneyPayload, discount: '70.01' })).status, 400);
   const rounding = await (await request('', 'POST', {
-    ...payload, discount: 0, items: [{ desc: 'Round', qty: 3, unit: 'pcs', unitPrice: '0.05', discount: 0 }],
+    ...payload, discount: 0, items: [
+      { desc: 'Round', qty: 3, unit: 'pcs', unitPrice: '0.05', discount: 0 },
+      { desc: 'Existing manual code', partNo: '001', qty: 1, unit: 'pcs' },
+      { desc: 'No code', partNo: ' ', qty: 1, unit: 'pcs' },
+      { desc: 'Master code', productId: 'product', qty: 1, unit: 'pcs' },
+    ],
   })).json();
+  const savedRounding = await (await request(`/${rounding.id}`)).json();
+  assert.deepEqual(savedRounding.items.map(item => item.partNo), ['002', '001', '003', 'P001']);
+  assert.equal(savedRounding.items[0].productId, null);
   assert.equal(rounding.subTotal, 0.15);
   assert.equal(rounding.vat, 0.01);
   assert.equal(rounding.netAmount, 0.16);

@@ -336,6 +336,10 @@ export **all filtered records** as UTF-8 BOM CSV using shared formula protection
 Use searchable approved-PO, matching-unit product/service and warehouse selectors.
 Line cards show ordered, already received, pending elsewhere, remaining and current
 receipt quantities without horizontally scrolling the entry form.
+Add missing products/services in Master Data > Products & Services
+(`/master?tab=products`), with active status and the exact PO unit. When no
+matching product exists, the GR line links to this registry and offers a lookup
+refresh without clearing entered quantities.
 
 Only approved PO from active suppliers can be received. Every receipt line links
 to an actual PO line; unmapped manual lines require explicit active master mapping
@@ -366,6 +370,10 @@ Evidence is PDF/JPG/PNG, category `gr-receipt`, bound only to this GR, editable
 with create or update permission while Draft/returned. Submit/approve require
 at least one receipt evidence file; files freeze after submission unless returned.
 Shared storage limits, transactional audit and rollback cleanup apply.
+New/edit GR forms can select multiple evidence files and upload them after saving
+the Draft. If upload fails, the saved GR is explicitly shown; retry uploads only,
+without creating another GR or saving the form again. Evidence upload controls
+are also visible directly on the Draft/returned detail page.
 Detail shows saved identities, quantities, actor/time/reason history and original/
 reversal movement references. A4 full-frame printing includes blank signatures,
 repeats headers and up to seven rows per page, prints every item once and blocks
@@ -1021,6 +1029,12 @@ Invoice date plus credit days. The API validates branch/address ownership and
 stores address, Sale-name and VAT snapshots so later master-data changes do not
 rewrite those fields on existing Invoices. Legacy `salesId` retains its existing
 creator-user meaning; `responsibleSaleId` references the Accounting Sale registry.
+The Invoice form lets users choose an active primary or secondary Accounting Sale
+assigned to the selected customer, or leave it unspecified. Selecting a customer
+or copying a new SO defaults to the active primary Sale. The API validates the
+assignment and stores the selected Sale's name, ignoring client-supplied names.
+Editing keeps the saved Sale and name even if the customer assignment or Sale
+master later changes; choosing a different Sale requires an active assignment.
 This does not add Invoice editing or complete the other AR document workflows.
 
 ### Database rollout
@@ -1344,8 +1358,10 @@ are full pages at `/ar/invoices/new`, `/ar/invoices/:id` and
   VAT 7% / No VAT. The server recomputes amounts in satang, ignoring client totals.
   The compact item editor is shared with SO.
   Invoice forms replace the editable item-code field with the multiline description
-  directly below the product selector. Existing and selected product codes are retained;
-  SO forms and printed Invoice columns are unchanged.
+  directly below the product selector. In both SO and Invoice, manual lines without
+  a code show an automatic document-local code (`001`, `002`, …) that is saved on
+  the line and printed in the existing code column. Allocation skips existing codes,
+  does not create master products, and retains saved codes when copying SO to Invoice.
   Create/edit summaries show the amount before VAT after subtracting the document
   discount, followed by VAT and the net total.
 - Optional SO selection initializes lines, shipping, credit, VAT and discounts

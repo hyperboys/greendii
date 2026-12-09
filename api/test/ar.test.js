@@ -50,6 +50,53 @@ test('Accounts Receivable - Credit Note Outstanding Limit', () => {
   );
 });
 
+test('Invoice selects assigned Sales and preserves historical Sale snapshots on edit', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const filename = path.join(__dirname, '..', 'src', 'lib', 'invoice.js');
+  const module = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+    module, exports: module.exports, require: name => name === './arApproval' ? {} : require(path.join(path.dirname(filename), name)),
+  }, { filename });
+  const { invoiceData } = module.exports;
+  const primary = { id: 'primary', name: 'Primary', active: true };
+  const secondary = { id: 'secondary', name: 'Secondary', active: true };
+  const inactive = { id: 'inactive', name: 'Inactive', active: false };
+  const customer = { id: 'c', name: 'Customer', active: true, branches: [], responsibleSaleId: primary.id,
+    responsibleSale: primary, secondarySales: [{ sale: secondary }, { sale: inactive }] };
+  const tx = {
+    accountCustomer: { findUnique: async () => customer },
+    accountProduct: { findMany: async () => [] },
+  };
+  const body = { ivDate: '2026-12-09', customerId: 'c', items: [{ desc: 'Service', qty: 1, unit: 'pcs', unitPrice: 100 }] };
+  const defaults = await invoiceData(tx, body);
+  assert.equal(defaults.responsibleSaleId, 'primary');
+  const selected = await invoiceData(tx, { ...body, responsibleSaleId: 'secondary', responsibleSaleName: 'Forged' });
+  assert.equal(selected.responsibleSaleId, 'secondary');
+  assert.equal(selected.responsibleSaleName, 'Secondary');
+  for (const responsibleSaleId of ['foreign', 'inactive', {}]) {
+    await assert.rejects(invoiceData(tx, { ...body, responsibleSaleId }), error => error.status === 400);
+  }
+  const unspecified = await invoiceData(tx, { ...body, responsibleSaleId: null });
+  assert.equal(unspecified.responsibleSaleId, null);
+  assert.equal(unspecified.responsibleSaleName, null);
+  secondary.active = false;
+  secondary.name = 'Renamed';
+  customer.secondarySales = [];
+  for (const patch of [{}, { responsibleSaleId: 'secondary' }]) {
+    const edited = await invoiceData(tx, { ...body, ...patch }, selected);
+    assert.equal(edited.responsibleSaleId, 'secondary');
+    assert.equal(edited.responsibleSaleName, 'Secondary');
+  }
+  const changed = await invoiceData(tx, { ...body, responsibleSaleId: 'primary' }, selected);
+  assert.equal(changed.responsibleSaleName, 'Primary');
+  await assert.rejects(invoiceData(tx, { ...body, responsibleSaleId: 'secondary' }, { ...selected, customerId: 'other' }),
+    error => error.status === 400);
+  const stillUnspecified = await invoiceData(tx, body, unspecified);
+  assert.equal(stillUnspecified.responsibleSaleId, null);
+});
+
 test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, locks, permissions, dependents and legacy guards', async t => {
   const express = require('express');
   const jwt = require('jsonwebtoken');
@@ -60,12 +107,14 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   let sequence = 0;
   let failAudit = false;
   let queue = Promise.resolve();
-  const customer = { id: 'c', code: 'C001', name: 'Customer', active: true, vatConfig: 'VAT7%', creditTerm: 30, branches: [], taxId: '123', address: 'Billing' };
+  const customer = { id: 'c', code: 'C001', name: 'Customer', active: true, vatConfig: 'VAT7%', creditTerm: 30, branches: [], taxId: '123', address: 'Billing',
+    responsibleSaleId: 'primary', responsibleSale: { id: 'primary', name: 'Primary', active: true },
+    secondarySales: [{ sale: { id: 'secondary', name: 'Secondary', active: true } }] };
   const otherCustomer = { ...customer, id: 'c2', code: 'C002', name: 'Other customer', taxId: '456', branches: [] };
   const source = { id: 'so', soNo: 'SO-1', status: 'draft', customerId: 'c', customerBranch: 'Main', shippingAddress: 'Shipping',
     creditTerm: 0, vatConfig: 'VAT7%', discount: '5', items: [
       { desc: 'Source line', partNo: 'P1', qty: 3, unit: 'pcs', unitPrice: '10.25', discount: '0.75' },
-      { desc: 'Manual', qty: 2, unit: 'set', unitPrice: '20', discount: '0' },
+      { desc: 'Manual', partNo: '007', qty: 2, unit: 'set', unitPrice: '20', discount: '0' },
     ] };
   const included = doc => doc ? structuredClone({
     ...doc, customer: doc.customerId === 'c2' ? otherCustomer : customer, provisionalDeliveryOrder: doc.provisionalDeliveryOrderId ? { id: doc.provisionalDeliveryOrderId, soNo: doc.provisionalDeliveryOrderId === 'so2' ? 'SO-2' : 'SO-1' } : null,
@@ -228,7 +277,8 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
     { items: [{ desc: 'Bad', qty: 1.5, unit: 'pcs' }] }, { items: [{ desc: 'Bad', qty: 1, unit: 'pcs', unitPrice: -1 }] }]) {
     assert.equal((await request('/invoices', 'POST', { ...payload, ...patch })).status, 400, JSON.stringify(patch));
   }
-  let created = await request('/invoices', 'POST', payload);
+  assert.equal((await request('/invoices', 'POST', { ...payload, responsibleSaleId: 'foreign' })).status, 400);
+  let created = await request('/invoices', 'POST', { ...payload, responsibleSaleId: 'secondary', responsibleSaleName: 'Forged' });
   assert.equal(created.status, 201);
   let doc = created.data;
   assert.equal(doc.netAmount, 69.55);
@@ -236,6 +286,8 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   assert.equal(doc.dueDate.slice(0, 10), '2026-10-25');
   assert.equal(doc.customerName, 'Customer');
   assert.equal(doc.items[0].lineDiscount, 0.75);
+  assert.equal(doc.responsibleSaleId, 'secondary');
+  assert.equal(doc.responsibleSaleName, 'Secondary');
   const id = doc.id;
   for (const [path, body] of [
     ['/billing-notes', { customerId: 'c', billingDate: '2026-10-25', invoices: [{ invoiceId: id, billingAmount: 1 }] }],
@@ -247,6 +299,7 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   doc = (await request(`/invoices/${id}`, 'PUT', { ...payload, vatConfig: 'NO_VAT', updatedAt: doc.updatedAt })).data;
   assert.equal(doc.netAmount, 65);
   assert.equal(doc.outstandingAmount, 0);
+  assert.equal(doc.responsibleSaleId, 'secondary', 'updates without a Sale field preserve the stored selection');
   const confirm = { updatedAt: doc.updatedAt };
   const confirmed = await Promise.all([request(`/invoices/${id}/confirm`, 'POST', confirm), request(`/invoices/${id}/confirm`, 'POST', confirm)]);
   assert.deepEqual(confirmed.map(row => row.status).sort(), [200, 409]);
@@ -349,9 +402,12 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   assert.equal(secondReuse.status, 201);
   assert.equal(secondReuse.data.ivNo, doc.ivNo);
   assert.equal(secondReuse.data.reissuedFrom.id, reused.data.id);
-  const futureDated = await request('/invoices', 'POST', { ...payload, ivDate: '2026-11-02' });
+  const futureDated = await request('/invoices', 'POST', {
+    ...payload, ivDate: '2026-11-02', items: [...payload.items, { desc: 'No code', qty: 1, unit: 'pcs' }],
+  });
   assert.equal(futureDated.status, 201);
   assert.equal(futureDated.data.ivDate.slice(0, 10), '2026-11-02');
+  assert.deepEqual(futureDated.data.items.map(item => item.partNo), ['P1', '007', '001']);
   customer.branches.push(
     { id: 'hq', code: '00000', name: 'Head office', addresses: [{ kind: 'billing', address: 'HQ billing' }] },
     { id: 'main', code: '00001', name: 'Main', addresses: [{ kind: 'billing', address: 'Source branch billing' }] },
@@ -363,12 +419,13 @@ test('Invoice HTTP lifecycle: authoritative money/SO, debt only on confirm, lock
   ]) {
     assert.equal((await request('/invoices', 'POST', { ...fromSource, ...patch })).status, 400, JSON.stringify(patch));
   }
-  const attempts = await Promise.all([request('/invoices', 'POST', fromSource), request('/invoices', 'POST', fromSource)]);
+  const attempts = await Promise.all([request('/invoices', 'POST', { ...fromSource, items: undefined }), request('/invoices', 'POST', { ...fromSource, items: undefined })]);
   assert.deepEqual(attempts.map(row => row.status).sort(), [201, 409]);
   let linked = attempts.find(row => row.status === 201).data;
   assert.equal(linked.netAmount, 69.55);
   assert.equal(linked.items.length, 2);
   assert.equal(linked.items[0].desc, 'Source line');
+  assert.equal(linked.items[1].partNo, '007', 'Copying SO preserves its saved manual code');
   assert.equal(linked.customerBranch, '00001');
   assert.equal(linked.address, 'Source branch billing');
   assert.equal((await request('/invoices', 'POST', { ...fromSource, customerId: 'foreign' })).status, 409);

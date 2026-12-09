@@ -35,6 +35,7 @@ export function GoodsReceipts({ mode = "list", recordId }: { mode?: "list" | "ne
   const [products, setProducts] = useState<ReceiptProduct[]>([]), [warehouses, setWarehouses] = useState<ReceiptWarehouse[]>([]);
   const [loading, setLoading] = useState(true), [loadError, setLoadError] = useState(""), [error, setError] = useState("");
   const [busy, setBusy] = useState(false), [reload, setReload] = useState(0), [files, setFiles] = useState<File[]>([]);
+  const [pendingAttachment, setPendingAttachment] = useState<GoodsReceipt | null>(null);
   const [action, setAction] = useState<ReceiptAction | null>(null), [reason, setReason] = useState(""), [cancelDate, setCancelDate] = useState(today);
   const [chainManaged, setChainManaged] = useState(false);
   const [userId, setUserId] = useState<string>();
@@ -125,12 +126,19 @@ export function GoodsReceipts({ mode = "list", recordId }: { mode?: "list" | "ne
           event.preventDefault();
           void run(async () => {
             if (!source) throw new Error("กรุณาโหลด PO และตรวจยอดคงเหลือก่อนบันทึก");
-            const saved = doc ? await api.update(doc.id, { ...form, updatedAt: doc.updatedAt }) : await api.create({ ...form, requestKey: requestKey.current });
+            const saved = pendingAttachment || (doc ? await api.update(doc.id, { ...form, updatedAt: doc.updatedAt }) : await api.create({ ...form, requestKey: requestKey.current }));
+            if (files.length) {
+              try { await api.upload(saved, files); }
+              catch (error) {
+                setPendingAttachment(saved);
+                throw new Error(`บันทึก GR ${saved.grNo} แล้ว แต่แนบเอกสารไม่สำเร็จ: ${message(error)} กรุณาลองแนบอีกครั้ง หรือเปิดหน้า GR เพื่อแนบภายหลัง`);
+              }
+            }
             prefetchApiReads(() => api.get(saved.id), () => AccountingApprovalApi.detail("gr", saved.id));
             router.push(`${base}/${encodeURIComponent(saved.id)}`);
           });
         }}>
-          <fieldset disabled={busy} className="space-y-4">
+          <fieldset disabled={busy || Boolean(pendingAttachment)} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <label>วันที่รับ *{doc ? <input readOnly className={control} value={date(form.receiptDate)} /> : <DateInput required className={control} value={form.receiptDate} onChange={receiptDate => setForm({ ...form, receiptDate })} />}</label>
               {doc ? <label>PO (เปลี่ยนไม่ได้)<input readOnly className={control} value={doc.poNo || doc.poId} /></label> :
@@ -160,6 +168,13 @@ export function GoodsReceipts({ mode = "list", recordId }: { mode?: "list" | "ne
                   <SearchableSelect label="สินค้า / บริการ" required value={entry.productId} selectedLabel={products.find(row => row.id === entry.productId)?.name || (savedProduct ? `${savedProduct.code} · ${savedProduct.name}` : undefined)}
                     options={options.map(product => ({ value: product.id, label: `${product.code} · ${product.name} · ${product.productType === "service" ? "บริการ" : "สินค้า"}` }))}
                     placeholder="เลือก master หน่วยตรง PO" searchPlaceholder="ค้นหาสินค้า / บริการ" onChange={productId => change({ productId })} />
+                  {!options.length && <p role="alert" className="text-sm text-amber-800 sm:col-span-2">
+                    {line.productId ? "ไม่พบสินค้าที่ PO ผูกไว้ซึ่งเปิดใช้งานและมีหน่วยตรงกัน กรุณาตรวจสอบสินค้าในข้อมูลหลัก" : `ไม่มีสินค้า / บริการที่เปิดใช้งานและใช้หน่วย ${line.unit || "ที่ระบุใน PO"} กรุณาเพิ่มหรือตรวจสอบข้อมูลหลัก`}
+                    {" · "}<Link className="text-blue-700 underline" href="/master?tab=products" target="_blank">เปิดสินค้า &amp; บริการ</Link>
+                    {" · "}<button type="button" className="text-blue-700 underline" onClick={() => void run(async () => {
+                      const result = await api.lookups(); setProducts(result.products); setWarehouses(result.warehouses);
+                    })}>โหลดรายการสินค้าใหม่</button>
+                  </p>}
                   <label>จำนวนรับครั้งนี้ *<input required type="number" min="0.001" step="0.001" max={Number(line.remainingQty)} className={control} value={entry.currentReceiptQty} onChange={event => change({ currentReceiptQty: event.target.value })} /></label>
                   {products.find(product => product.id === entry.productId)?.productType !== "service" && <>
                     <p className="text-sm text-amber-800 sm:col-span-2">ต้นทุนต่อหน่วยรับเข้า = สุทธิหลังส่วนลด ไม่รวม VAT รวมค่าขนส่ง/ค่าใช้จ่ายที่เป็นต้นทุนสินค้าที่จัดสรรและตรวจสอบแล้ว ไม่เดาหรือจัดสรรอัตโนมัติ ว่าง = ยังไม่ตีมูลค่า; หากมีฐาน Moving Average แล้วต้องระบุต้นทุนพร้อมหลักฐานก่อนอนุมัติ</p>
@@ -170,9 +185,15 @@ export function GoodsReceipts({ mode = "list", recordId }: { mode?: "list" | "ne
               </section>;
             })}
             <label className="block">หมายเหตุ<textarea maxLength={1000} rows={3} className={control} value={form.remark} onChange={event => setForm({ ...form, remark: event.target.value })} /></label>
-            <p className="text-sm">บันทึกร่างก่อน แล้วแนบหลักฐาน PDF/JPG/PNG บนหน้าเอกสารก่อนส่งตรวจ</p>
           </fieldset>
-          <button disabled={busy || !source || !form.items.length} className={primary}>{busy ? "กำลังบันทึก..." : "บันทึก GR"}</button>
+          <section className="space-y-2 rounded border p-3">
+            <h3 className="font-bold">แนบเอกสาร / หลักฐานตรวจรับ</h3>
+            <p className="text-sm text-gray-600">เลือก PDF/JPG/PNG ได้หลายไฟล์ ระบบจะแนบหลังบันทึกร่าง ต้องมีหลักฐานก่อนส่งตรวจรับ</p>
+            <input aria-label="เอกสารแนบ GR" type="file" multiple accept=".pdf,.jpg,.jpeg,.png" disabled={busy} className="block max-w-full" onChange={event => setFiles(Array.from(event.target.files || []))} />
+            {files.length > 0 && <ul className="list-inside list-disc text-sm">{files.map((file, index) => <li className="break-all" key={index}>{file.name}</li>)}</ul>}
+            {pendingAttachment && <Link className="text-blue-700 underline" href={`${base}/${encodeURIComponent(pendingAttachment.id)}`}>เปิด GR {pendingAttachment.grNo} ที่บันทึกแล้ว</Link>}
+          </section>
+          <button disabled={busy || !source || !form.items.length || Boolean(pendingAttachment && !files.length)} className={primary}>{busy ? "กำลังบันทึก..." : pendingAttachment ? "ลองแนบเอกสารอีกครั้ง" : "บันทึก GR"}</button>
         </ManualSubmitForm>)}
       {mode === "view" && doc && !loading && !loadError && <>
         <section className="space-y-3 rounded border bg-white p-4">
@@ -199,10 +220,11 @@ export function GoodsReceipts({ mode = "list", recordId }: { mode?: "list" | "ne
             <a className="min-w-0 break-all text-blue-700" href={file.fileUrl} target="_blank" rel="noreferrer">{file.originalName}</a>
             {editable && (can.create || can.update) && <button disabled={busy} className={button} onClick={() => void run(async () => { await api.deleteFile(doc, file.id); refresh(); })}>ลบหลักฐาน</button>}
           </div>)}
-          {editable && (can.create || can.update) && <details><summary className="cursor-pointer font-semibold text-blue-700">+ เพิ่มหลักฐาน GR</summary><div className="mt-3 space-y-2">
+          {editable && (can.create || can.update) && <div className="space-y-2">
+            <p className="text-sm text-gray-600">แนบเอกสารตรวจรับ PDF/JPG/PNG ได้หลายไฟล์ ก่อนส่งตรวจรับ</p>
             <input key={doc.updatedAt} aria-label="หลักฐาน GR" type="file" multiple accept=".pdf,.jpg,.jpeg,.png" disabled={busy} className="block max-w-full" onChange={event => setFiles(Array.from(event.target.files || []))} />
             <button disabled={busy || !files.length} className={button} onClick={() => void run(async () => { await api.upload(doc, files); refresh(); })}>แนบหลักฐาน GR</button>
-          </div></details>}
+          </div>}
           <GoodsReceiptInformation document={doc} />
           <details><summary className="cursor-pointer font-bold">Stock Movement ที่อ้าง GR นี้ ({doc.movements?.length || 0})</summary>
           {doc.movements?.map(row => <p key={row.id} className="break-words text-sm">{date(row.transactionDate)} · {doc.items.find(item => item.productId === row.productId)?.productSnapshot?.name || row.productId} · เข้า {number(row.qtyIn)} / ออก {number(row.qtyOut)}{row.reversalRefId ? ` · กลับ ${row.reversalRefId}` : ""}</p>)}

@@ -110,6 +110,10 @@ test('Accounting dropdowns order master data by creation and documents by number
     const include = calls.find(call => call.model === 'accountCustomer').args.include.branches;
     assert.deepEqual(include.orderBy, { position: 'asc' });
     assert.deepEqual(include.include.addresses.orderBy, { position: 'asc' });
+    const customerInclude = calls.find(call => call.model === 'accountCustomer').args.include;
+    assert.deepEqual(customerInclude.responsibleSale.select, { id: true, code: true, name: true, active: true });
+    assert.deepEqual(customerInclude.secondarySales.orderBy, { position: 'asc' });
+    assert.deepEqual(customerInclude.secondarySales.select.sale.select, customerInclude.responsibleSale.select);
     fixtures.clear();
   });
   await t.test('Document choices return the highest 50 numbers even with backdated documents', async () => {

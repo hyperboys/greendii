@@ -34,8 +34,13 @@ router.get('/lookups/:kind', async (req, res, next) => {
     res.json(await prisma[lookup.model].findMany({
       where: { active: true },
       ...(req.params.kind === 'customers'
-        // AR forms only need branch/address defaults; sales relations are master-page data.
-        ? { include: { branches: CUSTOMER_INCLUDE.branches } }
+        ? { include: {
+          branches: CUSTOMER_INCLUDE.branches,
+          responsibleSale: { select: { id: true, code: true, name: true, active: true } },
+          secondarySales: { orderBy: { position: 'asc' }, select: {
+            saleId: true, position: true, sale: { select: { id: true, code: true, name: true, active: true } },
+          } },
+        } }
         : req.params.kind === 'suppliers'
           ? {
             select: {

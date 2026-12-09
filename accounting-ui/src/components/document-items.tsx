@@ -13,6 +13,19 @@ export function DocumentItems({ items, products, onChange, readOnly = false, tit
 }) {
   const [search, setSearch] = useState("");
   const totals = deliveryOrderAmounts(items, 0, "NO_VAT");
+  // Match the API's allocation without writing preview codes into unsaved rows.
+  const masterCodes = new Map(products.map(product => [product.id, product.code]));
+  const savedCodes = items.map(item => item.partNo?.trim() || (item.productId ? masterCodes.get(item.productId) ?? item.product?.code : ""));
+  const usedCodes = new Set(savedCodes);
+  let nextCode = 1;
+  const displayedCodes = savedCodes.map((code, index) => {
+    if (code || readOnly || items[index].productId) return code;
+    let candidate: string;
+    do {
+      candidate = String(nextCode++).padStart(3, "0");
+    } while (usedCodes.has(candidate));
+    return candidate;
+  });
   function patch(index: number, change: Partial<DeliveryOrderLine>) {
     onChange(items.map((item, i) => i === index ? { ...item, ...change } : item));
   }
@@ -39,12 +52,13 @@ export function DocumentItems({ items, products, onChange, readOnly = false, tit
               <td className="col-span-2 block min-w-0 space-y-2 p-1.5 md:table-cell">
                 <label className="block"><span className="sr-only">สินค้า รายการ {index + 1}</span><select className={control} value={item.productId || ""} onChange={event => {
                   const product = products.find(product => product.id === event.target.value);
-                  patch(index, product ? { productId: product.id, partNo: product.code, desc: product.name, unit: product.unit || "", unitPrice: product.price ?? 0 } : { productId: null });
+                  patch(index, product ? { productId: product.id, partNo: product.code, desc: product.name, unit: product.unit || "", unitPrice: product.price ?? 0 } : { productId: null, partNo: item.productId ? "" : item.partNo });
                 }}>
                   <option value="">กรอกรายการเอง</option>
                   {item.productId && !products.some(product => product.id === item.productId) && <option value={item.productId}>{item.partNo || item.product?.code || "สินค้าเดิม"}{!readOnly && " (ปิดใช้งาน กรุณาเลือกใหม่)"}</option>}
                   {products.filter(product => product.id === item.productId || `${product.code} ${product.name}`.toLowerCase().includes(search.toLowerCase())).map(product => <option key={product.id} value={product.id}>{product.code} — {product.name}</option>)}
                 </select></label>
+                {!item.productId && displayedCodes[index] && <p className="text-xs text-gray-600">รหัสสินค้า: {displayedCodes[index]}</p>}
               </td>
               <td className="block min-w-0 p-1.5 md:table-cell"><label><span className="block text-xs md:sr-only">จำนวน รายการ {index + 1}</span><input required className={`${control} text-right`} type="number" min="1" max="999999999" step="1" value={item.qty} onChange={event => patch(index, { qty: event.target.value })} /></label></td>
               <td className="block min-w-0 p-1.5 md:table-cell"><label><span className="block text-xs md:sr-only">หน่วย รายการ {index + 1}</span><input required list="accounting-unit-options" className={control} value={item.unit} onChange={event => patch(index, { unit: event.target.value })} /></label></td>

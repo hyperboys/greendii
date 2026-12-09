@@ -74,6 +74,30 @@ test("Shared item editor keeps description below the numeric row and supports ex
   assert.doesNotMatch(render(true), /เพิ่มรายการ|aria-label="ลบรายการ/);
 });
 
+test("SO and Invoice preview unused codes for manual lines without changing saved codes", () => {
+  const blank = delivery.newDeliveryOrderLine();
+  const products = [{ id: "master", code: "001", name: "Catalog product" }];
+  let items = [blank, { ...blank, productId: "master", partNo: "001" }, { ...blank, partNo: "003" }, { ...blank, partNo: " " }];
+  const props = { items, products, onChange: value => { items = value; } };
+  const codes = (descriptionInProductCell, readOnly = false) => {
+    const html = renderToStaticMarkup(React.createElement(documentItems.DocumentItems, { ...props, items, descriptionInProductCell, readOnly }));
+    return [...html.matchAll(/รหัสสินค้า: (\d+)<\/p>/g)].map(match => match[1]);
+  };
+  assert.deepEqual(codes(false), ["002", "003", "004"]);
+  assert.deepEqual(codes(true), ["002", "003", "004"]);
+  assert.deepEqual(codes(false, true), ["003"]);
+  assert.equal(items[0].partNo, "");
+
+  const editor = load(["components", "document-items.tsx"], {
+    "@/lib/delivery-order": delivery, react: { ...React, useState: initial => [initial, () => {}] },
+  });
+  const elements = node => React.isValidElement(node)
+    ? [node, ...React.Children.toArray(node.props.children).flatMap(elements)] : [];
+  elements(editor.DocumentItems(props)).filter(node => node.type === "select")[1].props.onChange({ target: { value: "" } });
+  assert.equal(items[1].productId, null);
+  assert.deepEqual(codes(true), ["001", "002", "003", "004"]);
+});
+
 test("Invoice places editable description in the full-width row and preserves saved codes", () => {
   const item = { ...delivery.newDeliveryOrderLine(), partNo: "SAVED-CODE", desc: "Saved description" };
   let changed;
@@ -111,6 +135,7 @@ test("SO-linked Draft and eligible confirmed Invoices allow edits while confirme
     ...invoices.newInvoice(), id: "iv", provisionalDeliveryOrderId: "so", customerId: "customer",
     provisionalDeliveryOrder: { id: "so", soNo: "SO-TEST" }, status: "draft", lifecycleVersion: 1,
     workOrderId: "wo1", workOrder: { id: "wo1", woNo: "WO-1" },
+    responsibleSaleId: "secondary", responsibleSaleName: "Secondary",
     updatedAt: "revision", canEdit: true, customerBranch: "Branch", address: "Edited billing", shippingAddress: "Edited shipping",
     subTotal: 100.5, netAmount: 98.5, outstandingAmount: 98.5,
     creditTerm: 15, vatConfig: "NO_VAT", discount: 2,
@@ -127,7 +152,13 @@ test("SO-linked Draft and eligible confirmed Invoices allow edits while confirme
       useState(initial) {
         const index = cursor++;
         const value = index === 1 ? saved : index === 2 ? false : index === 3 ? invoices.invoiceForm(saved)
-          : index === 4 ? [{ id: "customer", code: "C1", name: "Customer", branches: [{ id: "branch", code: "00001", name: "Branch", addresses: [{ kind: "both", address: "Branch address" }] }] }]
+          : index === 4 ? [{ id: "customer", code: "C1", name: "Customer",
+            responsibleSaleId: "primary", responsibleSale: { id: "primary", code: "S1", name: "Primary", active: true },
+            secondarySales: [
+              { saleId: "secondary", sale: { id: "secondary", code: "S2", name: "Secondary", active: true } },
+              { saleId: "inactive", sale: { id: "inactive", code: "S3", name: "Inactive", active: false } },
+            ],
+            branches: [{ id: "branch", code: "00001", name: "Branch", addresses: [{ kind: "both", address: "Branch address" }] }] }]
           : initial === true ? false : initial;
         const [state] = React.useState(value);
         if (index === 3) currentForm = state;
@@ -187,7 +218,23 @@ test("SO-linked Draft and eligible confirmed Invoices allow edits while confirme
     assert.equal(currentForm.customerBranchId, "branch");
     assert.equal(currentForm.customerBranch, "00001");
     assert.equal(currentForm.address, "Branch address");
+    const saleSelect = selectors.find(item => item.label === "เซลผู้รับผิดชอบ");
+    assert.equal(saleSelect.value, saved.responsibleSaleId);
+    assert.equal(saleSelect.options.map(option => option.value).join(","), ",primary,secondary");
+    saleSelect.onChange("primary");
+    assert.equal(currentForm.responsibleSaleId, "primary");
+    saleSelect.onChange("");
+    assert.equal(currentForm.responsibleSaleId, null);
+    selectors.find(item => item.label === "ลูกค้า").onChange("customer");
+    assert.equal(currentForm.responsibleSaleId, "primary");
   }
+  saved.responsibleSaleId = "removed";
+  saved.responsibleSaleName = "Saved former Sale";
+  cursor = 0;
+  selectors = [];
+  renderToStaticMarkup(React.createElement(Invoices, { mode: "edit", recordId: "iv" }));
+  assert.equal(selectors.find(item => item.label === "เซลผู้รับผิดชอบ").options.at(-1).label, "Saved former Sale (ข้อมูลบนเอกสาร)");
+  assert.equal(currentForm.responsibleSaleId, "removed");
   saved.status = "approved";
   cursor = 0;
   const confirmedView = renderToStaticMarkup(React.createElement(Invoices, { mode: "view", recordId: "iv" }));

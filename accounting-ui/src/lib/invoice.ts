@@ -5,6 +5,7 @@ export type InvoiceInput = {
   taxId: string; address: string; shippingAddress: string; customerPoNo: string;
   provisionalDeliveryOrderId: string | null; workOrderId: string | null;
   reuseInvoiceId?: string | null;
+  responsibleSaleId?: string | null;
   creditTerm: number | string; vatConfig: "VAT7%" | "NO_VAT"; discount: number | string;
   remark: string; items: DeliveryOrderLine[]; updatedAt?: string;
 };
@@ -32,7 +33,7 @@ export function newInvoice(): InvoiceInput {
   return {
     ivDate: source.docDate, customerId: "", customerBranchId: "", customerBranch: "",
     taxId: "", address: "", shippingAddress: "", customerPoNo: "", provisionalDeliveryOrderId: null, workOrderId: null,
-    reuseInvoiceId: null, creditTerm: 30, vatConfig: "VAT7%", discount: 0, remark: "", items: source.items,
+    reuseInvoiceId: null, responsibleSaleId: null, creditTerm: 30, vatConfig: "VAT7%", discount: 0, remark: "", items: source.items,
   };
 }
 export function invoiceForm(doc: Invoice): InvoiceInput {
@@ -40,6 +41,7 @@ export function invoiceForm(doc: Invoice): InvoiceInput {
     ivDate: doc.ivDate.slice(0, 10), customerId: doc.customerId, customerBranch: doc.customerBranch || "",
     taxId: doc.taxId || "", address: doc.address || "", shippingAddress: doc.shippingAddress || "",
     customerPoNo: doc.customerPoNo || "", provisionalDeliveryOrderId: doc.provisionalDeliveryOrderId,
+    responsibleSaleId: doc.responsibleSaleId ?? null,
     workOrderId: doc.workOrderId, creditTerm: doc.creditTerm, vatConfig: doc.vatConfig || "VAT7%", discount: doc.discount,
     remark: doc.remark || "", updatedAt: doc.updatedAt,
     items: doc.items.map(item => ({ ...item, partNo: item.partNo || "", unit: item.unit || "", remark: item.remark || "", discount: item.lineDiscount })),

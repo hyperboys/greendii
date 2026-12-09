@@ -79,6 +79,19 @@ async function invoiceData(tx, body, previous = null) {
     customerBranchId: input.customerBranchId || selectedBranch?.id,
   });
   const customerBranch = selectedBranch ? defaults.customerBranch : input.customerBranch || defaults.customerBranch;
+  const sameCustomer = previous?.customerId === input.customerId;
+  const saleId = body.responsibleSaleId === undefined
+    ? (sameCustomer ? previous.responsibleSaleId ?? null : defaults.responsibleSaleId)
+    : text(body.responsibleSaleId, 'เซลผู้รับผิดชอบ');
+  let saleName = null;
+  if (sameCustomer && saleId === (previous.responsibleSaleId ?? null)) {
+    saleName = previous.responsibleSaleName ?? null;
+  } else if (saleId) {
+    const sale = [customer.responsibleSale, ...(customer.secondarySales || []).map(item => item.sale)]
+      .find(item => item?.id === saleId && item.active);
+    if (!sale) invalid('กรุณาเลือกเซลที่เปิดใช้งานและเป็นผู้ดูแลของลูกค้าที่เลือก');
+    saleName = sale.name;
+  }
   const data = await deliveryOrderData(tx, { ...defaults, ...input, customerBranch, docDate: body.ivDate,
     items: Array.isArray(input.items) ? input.items.map(item => ({ ...item, discount: item?.discount ?? item?.lineDiscount ?? 0 })) : input.items });
   const dueDate = new Date(data.docDate);
@@ -90,7 +103,7 @@ async function invoiceData(tx, body, previous = null) {
     customerCode: previous?.customerId === data.customerId ? previous.customerCode : customer.code,
     taxId: text(defaults.taxId, 'เลขผู้เสียภาษี'),
     address: text(defaults.address, 'ที่อยู่ออกบิล'),
-    responsibleSaleId: defaults.responsibleSaleId, responsibleSaleName: defaults.responsibleSaleName,
+    responsibleSaleId: saleId, responsibleSaleName: saleName,
     shippingAddress: data.shippingAddress, creditTerm: data.creditTerm, dueDate, vatConfig: data.vatConfig,
     workOrderId: data.workOrderId, provisionalDeliveryOrderId: sourceId,
     customerPoNo: text(body.customerPoNo, 'เลข PO ลูกค้า'), remark: data.remark,

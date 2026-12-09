@@ -70,6 +70,12 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
   const sourceReady = mode !== "edit" || (!loading && sourceEditable);
   const invoiceMonth = form.ivDate.slice(0, 7);
   const customer = customers.find(item => item.id === form.customerId);
+  const customerSales = [customer?.responsibleSale, ...(customer?.secondarySales ?? []).map(item => item.sale)]
+    .filter((sale): sale is NonNullable<typeof sale> => Boolean(sale?.active));
+  const saleOptions = customerSales.map(sale => ({ value: sale.id, label: `${sale.code} — ${sale.name}` }));
+  if (doc?.customerId === form.customerId && doc.responsibleSaleId && !saleOptions.some(option => option.value === doc.responsibleSaleId)) {
+    saleOptions.push({ value: doc.responsibleSaleId, label: `${doc.responsibleSaleName || "เซลเดิม"} (ข้อมูลบนเอกสาร)` });
+  }
   const totals = deliveryOrderAmounts(form.items, form.discount, form.vatConfig);
 
   useEffect(() => {
@@ -160,6 +166,7 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
     const selected = customers.find(item => item.id === id);
     if (!selected) return;
     setForm(previous => ({ ...previous, customerId: id, ...branchDefaults(selected), taxId: selected.taxId || "",
+      responsibleSaleId: selected.responsibleSale?.active ? selected.responsibleSaleId : null,
       creditTerm: selected.creditTerm, vatConfig: selected.vatConfig }));
   }
   async function chooseSource(id: string) {
@@ -178,6 +185,7 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
       const sourceBranch = selected.branches.find(branch => branch.name === source.customerBranch || branch.code === source.customerBranch);
       setForm(previous => ({
         ...previous, provisionalDeliveryOrderId: source.id, customerId: source.customerId,
+        responsibleSaleId: selected.responsibleSale?.active ? selected.responsibleSaleId : null,
         ...branchDefaults(selected, sourceBranch?.id),
         customerBranchId: "", customerBranch: sourceBranch?.code || source.customerBranch, taxId: selected.taxId || "",
         shippingAddress: source.shippingAddress || "", workOrderId: source.workOrderId,
@@ -270,6 +278,9 @@ export function Invoices({ mode = "list", recordId }: { mode?: "list" | "new" | 
             {!reuseLoading && !reuseError && reusableNumbers.length === 0 && <span className="block text-sm text-gray-500">ไม่มีเลข Invoice ที่ยกเลิกและนำกลับมาใช้ได้ในเดือนนี้</span>}
           </label>}
           <SearchableSelect label="ลูกค้า" required value={customer ? form.customerId : ""} selectedLabel={customer ? `${customer.code || ""} — ${customer.name}` : ""} placeholder="เลือกลูกค้า" searchPlaceholder="พิมพ์รหัส / ชื่อ" options={customers.map(item => ({ value: item.id, label: `${item.code || ""} — ${item.name}` }))} onChange={chooseCustomer} />
+          <SearchableSelect label="เซลผู้รับผิดชอบ" value={form.responsibleSaleId || ""} placeholder="เลือกเซลผู้รับผิดชอบ" searchPlaceholder="พิมพ์รหัส / ชื่อเซล"
+            options={[{ value: "", label: "ไม่ระบุเซล" }, ...saleOptions]}
+            onChange={id => setForm(previous => ({ ...previous, responsibleSaleId: id || null }))} />
           {linked && <p className="text-sm text-gray-600 md:col-span-2">ข้อมูลคัดลอกจาก SO สามารถแก้ไขใน Invoice ได้ รวมลูกค้าและ SO อ้างอิง โดยไม่เปลี่ยนข้อมูล SO ต้นฉบับ การเลือก SO ใหม่จะคัดลอกข้อมูลใหม่ทับช่องที่ดึงจาก SO การเลือกไม่อ้างอิง SO จะเก็บข้อมูลที่กรอกไว้</p>}
           <SearchableSelect label="สาขาลูกค้า" value={form.customerBranchId || ""} selectedLabel={customer?.branches.find(branch => branch.id === form.customerBranchId)?.code ?? form.customerBranch}
             placeholder="เลือกสาขาลูกค้า" searchPlaceholder="พิมพ์รหัสสาขา / ที่อยู่"

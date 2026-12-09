@@ -62,6 +62,57 @@ test('GR full pages hide forms from viewers and have evidence source and posting
   assert.match(source, /api\.update\(doc.id, \{ \.\.\.form, updatedAt: doc.updatedAt \}\)/);
   assert.match(source, /product\.unit\?\.trim\(\) === line.unit\?\.trim\(\)/);
 });
+  test('GR empty product mapping explains master setup; form attachments retry without creating another receipt', async () => {
+    const source = { id: 'po', poNo: 'PO-1', supplier: { name: 'Supplier' }, lines: [
+      { id: 'line', seq: 0, desc: 'Screw', unit: 'Pcs', orderedQty: 1000, previouslyReceivedQty: 0, pendingQty: 0, remainingQty: 1000 },
+    ] };
+    const form = { ...lib.newReceipt(), poId: 'po', sender: 'Sender', receiver: 'Receiver',
+      items: [{ poLineId: 'line', productId: 'product', currentReceiptQty: '1000' }] };
+    const saved = { ...form, id: 'gr', grNo: 'GR-1', updatedAt: 'revision' };
+    const states = [], operations = [], selected = { name: 'receipt.pdf' };
+    let cursor = 0, failUpload = true;
+    const { GoodsReceipts } = load(['components', 'goods-receipts.tsx'], {
+      react: { ...React, useEffect() {}, useRef: value => ({ current: value }), useState(initial) {
+        const index = cursor++;
+        if (!(index in states)) states[index] = index === 1 ? form : index === 9 ? source : index === 15 ? false
+          : typeof initial === 'function' ? initial() : initial;
+        return [states[index], value => { states[index] = typeof value === 'function' ? value(states[index]) : value; }];
+      } },
+      'next/link': { default: 'a' }, 'next/navigation': { useRouter: () => ({ push: url => operations.push(['navigate', url]) }) },
+      '@/lib/api': { prefetchApiReads() {} }, '@/lib/auth': {}, '@/lib/accounting-access': { canUseAccounting: () => true },
+      '@/components/accounting-access-provider': { useAccountingAccess: () => ({}) },
+      '@/components/searchable-select': { SearchableSelect: 'selector' }, '@/components/date-input': { DateInput: 'date' },
+      '@/lib/accounting-date': dates, '@/lib/goods-receipt': { ...lib, GoodsReceiptsApi: {
+        create: async () => { operations.push(['create']); return saved; },
+        upload: async (doc, files) => { operations.push(['upload', doc.id, files[0].name]); if (failUpload) throw Error('Upload failed'); },
+        lookups: async () => ({ products: [{ id: 'product', name: 'Screw', code: 'P1', unit: 'Pcs' }], warehouses: [] }),
+      } },
+    });
+    const elements = node => React.isValidElement(node) ? [node, ...React.Children.toArray(node.props.children).flatMap(elements)] : [];
+    const render = () => { cursor = 0; return elements(GoodsReceipts({ mode: 'new' })); };
+    let nodes = render();
+    assert.ok(nodes.some(node => node.props.role === 'alert' && node.props.children.includes(' · ')));
+    assert.ok(nodes.some(node => node.props.href === '/master?tab=products' && node.props.target === '_blank'));
+    await nodes.find(node => node.type === 'button' && node.props.children === 'โหลดรายการสินค้าใหม่').props.onClick();
+    await new Promise(resolve => setImmediate(resolve));
+    nodes = render();
+    assert.equal(nodes.find(node => node.type === 'selector' && node.props.label === 'สินค้า / บริการ').props.options[0].value, 'product');
+    nodes.find(node => node.props['aria-label'] === 'เอกสารแนบ GR').props.onChange({ target: { files: [selected] } });
+    nodes = render();
+    nodes.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+    await new Promise(resolve => setImmediate(resolve));
+    nodes = render();
+    assert.ok(nodes.some(node => node.props.role === 'alert' && /บันทึก GR GR-1 แล้ว แต่แนบเอกสารไม่สำเร็จ/.test(node.props.children)));
+    assert.ok(nodes.some(node => node.type === 'fieldset' && node.props.disabled));
+    assert.ok(nodes.some(node => node.props.href === '/ap/vouchers/gr/gr'));
+    assert.equal(operations.filter(item => item[0] === 'navigate').length, 0);
+    failUpload = false;
+    nodes.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(operations.filter(item => item[0] === 'create').length, 1);
+    assert.equal(operations.filter(item => item[0] === 'upload').length, 2);
+    assert.deepEqual(operations.at(-1), ['navigate', '/ap/vouchers/gr/gr']);
+  });
 test('GR A4 pages retain every line snapshot and clear signatures; CSV uses protected shared serializer', () => {
   const { GoodsReceiptDocument } = load(['components', 'goods-receipt-document.tsx'], {
     '@/lib/accounting-date': dates, '@/lib/goods-receipt': lib,

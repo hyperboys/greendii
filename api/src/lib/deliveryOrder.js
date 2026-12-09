@@ -81,6 +81,14 @@ async function deliveryOrderData(tx, body) {
     if (productIds.some(id => !products.some(product => product.id === id))) invalid('มีสินค้าที่ไม่พบหรือปิดใช้งาน กรุณาเลือกสินค้าใหม่');
     items.forEach(item => { if (item.productId && !item.partNo) item.partNo = products.find(product => product.id === item.productId).code; });
   }
+  const usedCodes = new Set(items.map(item => item.partNo));
+  let nextCode = 1;
+  for (const item of items) {
+    if (item.productId || item.partNo) continue;
+    do {
+      item.partNo = String(nextCode++).padStart(3, '0');
+    } while (usedCodes.has(item.partNo));
+  }
   const subTotalCents = items.reduce((sum, item) => sum + Math.round(item.amount * 100), 0);
   const discountCents = moneyCents(body.discount === undefined ? 0 : body.discount, 'ส่วนลดท้ายเอกสาร');
   if (!Number.isSafeInteger(subTotalCents) || subTotalCents > 999999999999) invalid('ยอดรวมเกินช่วงจำนวนเงินที่รองรับ');
