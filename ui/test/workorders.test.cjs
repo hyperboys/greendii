@@ -175,7 +175,7 @@ test('inserting a work order item keeps the selected position and resequences sa
   assert.equal(saved[20].seq, 20)
 })
 
-test('work order read filter defaults to all, resets pagination, and clears with other filters', async () => {
+test('work order read and closed filters default to all, reset pagination, and clear with other filters', async () => {
   const filename = path.join(sourceRoot, 'app', '(app)', 'workorders', 'page.tsx')
   const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -237,26 +237,36 @@ test('work order read filter defaults to all, resets pagination, and clears with
   assert.equal(requests.at(-1).isRead, undefined)
   assert.deepEqual(elements(readSelect()).filter(node => node.type === 'option').map(node => node.props.children),
     ['ทั้งหมด', 'ยังไม่ได้เปิดอ่าน', 'อ่านแล้ว'])
+  const closedSelect = () => nodes.find(node => node.props?.['aria-label'] === 'สถานะปิดงาน')
+  assert.equal(closedSelect().props.value, '')
+  assert.equal(requests.at(-1).isClosed, undefined)
+  assert.deepEqual(elements(closedSelect()).filter(node => node.type === 'option').map(node => node.props.children),
+    ['ทั้งหมด', 'ปิดงาน', 'ยังไม่ปิดงาน'])
 
-  for (const value of ['false', 'true', '']) {
-    state = { ...state, pagination: { ...state.pagination, page: 3 } }
-    readSelect().props.onChange({ target: { value } })
-    assert.equal(state.pagination.page, 1)
-    nodes = await render()
-    assert.equal(requests.at(-1).isRead, value || undefined)
+  for (const [select, key] of [[readSelect, 'isRead'], [closedSelect, 'isClosed']]) {
+    for (const value of ['false', 'true', '']) {
+      state = { ...state, pagination: { ...state.pagination, page: 3 } }
+      select().props.onChange({ target: { value } })
+      assert.equal(state.pagination.page, 1)
+      nodes = await render()
+      assert.equal(requests.at(-1)[key], value || undefined)
+    }
   }
-  state = { ...state, filters: { search: 'Project', statusFilter: 'approved', salesFilter: 'sales-1', readFilter: 'false' } }
+  state = { ...state, filters: { search: 'Project', statusFilter: 'approved', salesFilter: 'sales-1', readFilter: 'false', closedFilter: 'true' } }
   nodes = await render()
-  assert.deepEqual(requests.at(-1), { q: 'Project', status: 'approved', salesId: 'sales-1', isRead: 'false', page: '1', pageSize: '20' })
+  assert.deepEqual(requests.at(-1), { q: 'Project', status: 'approved', salesId: 'sales-1', isRead: 'false', isClosed: 'true', page: '1', pageSize: '20' })
   nodes.find(node => node.type === 'button' && node.props.children === 'ล้าง').props.onClick()
   assert.equal(state.filters.readFilter, '')
+  assert.equal(state.filters.closedFilter, '')
   assert.deepEqual(requests.at(-1), { page: '1', pageSize: '20' })
 
-  // Previously saved list state has no read filter.
+  // Previously saved list state may not include the read or closed filter.
   state = { ...defaults, filters: { search: '', statusFilter: '', salesFilter: '' } }
   nodes = await render()
   assert.equal(readSelect().props.value, '')
+  assert.equal(closedSelect().props.value, '')
   assert.equal(requests.at(-1).isRead, undefined)
+  assert.equal(requests.at(-1).isClosed, undefined)
 })
 
 test('work order API filters per-user read logs before pagination and rejects invalid status', async () => {

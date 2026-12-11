@@ -15,7 +15,7 @@ import ListPager from '@/components/ListPager'
 import { armPersistentListState, usePersistentListState } from '@/lib/persistentListState'
 
 const PAGE_LIMIT = 20
-const WORKORDER_LIST_DEFAULTS = { filters: { search: '', statusFilter: '', salesFilter: '', readFilter: '' }, pagination: { page: 1, pageSize: PAGE_LIMIT }, sorting: {}, selectedTab: null, scrollPosition: 0, shouldRestore: true }
+const WORKORDER_LIST_DEFAULTS = { filters: { search: '', statusFilter: '', salesFilter: '', readFilter: '', closedFilter: '' }, pagination: { page: 1, pageSize: PAGE_LIMIT }, sorting: {}, selectedTab: null, scrollPosition: 0, shouldRestore: true }
 
 const STATUS_COLORS: Record<DocStatus, string> = {
   draft: 'badge-draft', pending: 'badge-pending', approved: 'badge-approved',
@@ -33,10 +33,12 @@ export default function WorkOrdersPage() {
   const statusFilter = listState.filters.statusFilter
   const salesFilter = listState.filters.salesFilter
   const readFilter = listState.filters.readFilter ?? ''
+  const closedFilter = listState.filters.closedFilter ?? ''
   const setSearch = (value: string) => setListState(prev => ({ ...prev, filters: { ...prev.filters, search: value } }))
   const setStatusFilter = (value: string) => setListState(prev => ({ ...prev, filters: { ...prev.filters, statusFilter: value }, pagination: { ...prev.pagination, page: 1 } }))
   const setSalesFilter = (value: string) => setListState(prev => ({ ...prev, filters: { ...prev.filters, salesFilter: value }, pagination: { ...prev.pagination, page: 1 } }))
   const setReadFilter = (value: string) => setListState(prev => ({ ...prev, filters: { ...prev.filters, readFilter: value }, pagination: { ...prev.pagination, page: 1 } }))
+  const setClosedFilter = (value: string) => setListState(prev => ({ ...prev, filters: { ...prev.filters, closedFilter: value }, pagination: { ...prev.pagination, page: 1 } }))
   const [salesOptions, setSalesOptions] = useState<Array<{ id: string; name: string }>>([])
   const page = listState.pagination.page
   const [totalPages, setTotalPages] = useState(1)
@@ -85,13 +87,14 @@ export default function WorkOrdersPage() {
     }
   }
 
-  const load = (nextPage = 1, filters = { search, statusFilter, salesFilter, readFilter }) => {
+  const load = (nextPage = 1, filters = { search, statusFilter, salesFilter, readFilter, closedFilter }) => {
     setLoading(true)
     const params: Record<string, string> = {}
     if (filters.search) params.q = filters.search
     if (filters.statusFilter) params.status = filters.statusFilter
     if (filters.salesFilter) params.salesId = filters.salesFilter
     if (filters.readFilter) params.isRead = filters.readFilter
+    if (filters.closedFilter) params.isClosed = filters.closedFilter
     params.page = String(nextPage)
     params.pageSize = String(PAGE_LIMIT)
     WorkOrdersAPI.listPage(params)
@@ -109,7 +112,7 @@ export default function WorkOrdersPage() {
     loadSalesUsers()
   }, [canLoadSalesUsers])
 
-  useEffect(() => { if (hydrated) load(listState.pagination.page) }, [hydrated, statusFilter, salesFilter, readFilter])
+  useEffect(() => { if (hydrated) load(listState.pagination.page) }, [hydrated, statusFilter, salesFilter, readFilter, closedFilter])
 
   const canCreate = hasPerm('wo_create', user?.role ?? '')
   const canEmailWorkOrder = hasPerm('workorder_email_view', user?.role ?? '')
@@ -160,6 +163,11 @@ export default function WorkOrdersPage() {
           <option value="">ทุกสถานะ</option>
           {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
+        <select aria-label="สถานะปิดงาน" className="form-input w-auto py-1.5" value={closedFilter} onChange={e => setClosedFilter(e.target.value)}>
+          <option value="">ทั้งหมด</option>
+          <option value="true">ปิดงาน</option>
+          <option value="false">ยังไม่ปิดงาน</option>
+        </select>
         <select className="form-input w-auto py-1.5" value={salesFilter} onChange={e => setSalesFilter(e.target.value)}>
           <option value="">ทุก Sale</option>
           {salesOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -170,7 +178,7 @@ export default function WorkOrdersPage() {
           <option value="true">อ่านแล้ว</option>
         </select>
         <button className="btn-outline btn-sm" onClick={() => load(1)}><RefreshCw size={14} /> ค้นหา</button>
-        <button className="btn-outline btn-sm" onClick={() => { clearListState(); load(1, { search: '', statusFilter: '', salesFilter: '', readFilter: '' }) }}>ล้าง</button>
+        <button className="btn-outline btn-sm" onClick={() => { clearListState(); load(1, { search: '', statusFilter: '', salesFilter: '', readFilter: '', closedFilter: '' }) }}>ล้าง</button>
       </div>
 
       <div className="card overflow-x-auto">
