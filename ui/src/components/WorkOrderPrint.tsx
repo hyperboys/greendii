@@ -281,6 +281,23 @@ function packByHeight(items: WorkOrderItemFragment[], heights: number[], availNo
   return pages
 }
 
+function canFitSinglePage(
+  pageHeight: number,
+  headerHeight: number,
+  theadHeight: number,
+  rowHeights: number[],
+  tailHeight: number,
+): boolean {
+  const requiredHeight = headerHeight
+    + HEADER_GAP
+    + theadHeight
+    + rowHeights.reduce((total, height) => total + height, 0)
+    + tailHeight
+    + TAIL_GAP
+    + SAFETY
+  return requiredHeight <= pageHeight
+}
+
 interface Props {
   doc: WorkOrder
   settings: Settings | null
@@ -391,11 +408,22 @@ export default function WorkOrderPrint({ doc, settings, onReady, embedPdfAttachm
         const theadHeight = theadMeasRef.current?.getBoundingClientRect().height ?? 0
         const tailHeight = tailMeasRef.current?.getBoundingClientRect().height ?? 0
         const heights = renderItems.map((_, index) => rowRefs.current[index]?.getBoundingClientRect().height ?? 0)
+        const measurementsReady = pagePx > 0
+          && headerHeight > 0
+          && theadHeight > 0
+          && tailHeight > 0
+          && heights.every(height => height > 0)
+
+        if (measurementsReady && canFitSinglePage(pagePx, headerHeight, theadHeight, heights, tailHeight)) {
+          setPages([{ items: renderItems, isLast: true, tail: true }])
+          return
+        }
+
         // Add extra buffers because print layout can be slightly taller than screen measurements.
         const availNonLast = pagePx - headerHeight - HEADER_GAP - theadHeight - SAFETY - MEASURE_BUFFER_NON_LAST
         const availLast = availNonLast - tailHeight - TAIL_GAP - MEASURE_BUFFER_LAST
 
-        if (!pagePx || availNonLast < 20 || (renderItems.length > 0 && heights.every(height => height <= 0))) {
+        if (!measurementsReady || availNonLast < 20) {
           setPages(paginateItems(renderItems))
           return
         }

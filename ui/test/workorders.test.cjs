@@ -35,7 +35,7 @@ function loadUiModule(relativePath, extraSource = '') {
 
 const timezone = loadUiModule('lib/timezone.ts')
 const items = loadUiModule('lib/workOrderItems.ts')
-const print = loadUiModule('components/WorkOrderPrint.tsx', '\nexport { splitItemIntoFragments }\n')
+const print = loadUiModule('components/WorkOrderPrint.tsx', '\nexport { splitItemIntoFragments, canFitSinglePage }\n')
 const { parseBangkokDate } = require('../../api/src/lib/timezone')
 const routeSource = fs.readFileSync(path.join(root, 'api', 'src', 'routes', 'workorders.js'), 'utf8')
 
@@ -55,6 +55,11 @@ const loadStripQuotationNoteMeta = note => {
   return tokenIndex < 0 ? note : note.slice(0, tokenIndex).trimEnd()
 }
 const saveItems = loadRouteFunction('normalizeWorkOrderItems')
+
+test('work order print keeps all sections on one page when measured content fits', () => {
+  assert.equal(print.canFitSinglePage(1000, 200, 30, [280, 260], 170), true)
+  assert.equal(print.canFitSinglePage(1000, 200, 30, [280, 271], 170), false)
+})
 
 test('QC, installation and due dates survive repeated edit/save cycles in any browser timezone', () => {
   const originalTz = process.env.TZ
