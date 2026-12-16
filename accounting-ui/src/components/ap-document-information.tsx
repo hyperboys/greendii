@@ -17,8 +17,8 @@ function supplierGroup(supplier?: { code?: string | null; name?: string | null; 
 }
 const columns = [{ label: "รายละเอียด" }, { label: "จำนวนเงิน", align: "right" as const }];
 
-export function ContractorPaymentInformation({ document: doc, plainPo = false }: { document: ContractorPayment; plainPo?: boolean }) {
-  return <AccountingDocumentInformation groups={[supplierGroup(doc.supplierSnapshot), { title: "ข้อมูลการเบิกจ่าย", fields: [
+export function ContractorPaymentInformation({ document: doc, plainPo = false, appearance }: { document: ContractorPayment; plainPo?: boolean; appearance?: "accounting" | "sale" }) {
+  return <AccountingDocumentInformation appearance={appearance} groups={[supplierGroup(doc.supplierSnapshot), { title: "ข้อมูลการเบิกจ่าย", fields: [
     { label: "วันที่", value: date(doc.docDate) },
     { label: "PO อ้างอิง", value: plainPo ? doc.poNo || doc.poId : <Link className="text-blue-700 underline" href={`/ap/vouchers/${doc.poId}`}>{doc.poNo || doc.poId}</Link> },
     { label: "งวดที่", value: doc.paymentRound }, { label: "มูลค่า PO", value: money(doc.poAmount) },

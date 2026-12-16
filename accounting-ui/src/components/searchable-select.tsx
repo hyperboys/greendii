@@ -7,12 +7,14 @@ export type SearchableOption = { value: string; label: string };
 
 export function SearchableSelect({
   label, value, selectedLabel, options, onChange, placeholder, searchPlaceholder,
-  required = false, loading = false, error, onSearch,
+  required = false, loading = false, error, onSearch, appearance = "accounting",
 }: {
   label: string; value: string; selectedLabel?: string; options: SearchableOption[];
   onChange: (value: string) => void; placeholder: string; searchPlaceholder: string;
   required?: boolean; loading?: boolean; error?: string; onSearch?: (query: string) => void;
+  appearance?: "accounting" | "sale";
 }) {
+  const sale = appearance === "sale";
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export function SearchableSelect({
           aria-controls={`${id}-options`} aria-activedescendant={open && available[active] ? `${id}-option-${active}` : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           required={required && !value} autoComplete="off"
-          className="w-full min-w-0 rounded-md border border-[#dfe5de] bg-white py-2 pl-3 pr-10"
+          className={sale ? "form-input min-w-0 pr-10" : "w-full min-w-0 rounded-md border border-[#dfe5de] bg-white py-2 pl-3 pr-10"}
           placeholder={open ? searchPlaceholder : placeholder}
           value={open ? query : selected}
           onFocus={expand} onClick={expand}
@@ -88,7 +90,7 @@ export function SearchableSelect({
           {available.map((option, index) => <button
             id={`${id}-option-${index}`} key={option.value} type="button" role="option" tabIndex={-1}
             aria-selected={option.value === value}
-            className={`block w-full break-words border-b border-gray-100 px-3 py-3 text-left text-sm last:border-0 hover:bg-blue-50 ${index === active || option.value === value ? "bg-blue-50 text-blue-800" : ""}`}
+            className={`block w-full break-words border-b border-gray-100 px-3 py-3 text-left text-sm last:border-0 ${sale ? "hover:bg-green-pale" : "hover:bg-blue-50"} ${index === active || option.value === value ? (sale ? "bg-green-pale text-green-dark" : "bg-blue-50 text-blue-800") : ""}`}
             onMouseDown={event => event.preventDefault()} onClick={() => choose(option)}
           >{option.label}</button>)}
         </div>
