@@ -3,6 +3,8 @@ const fs = require('fs/promises');
 
 const A4_PORTRAIT = [595.28, 841.89];
 const IMAGE_MARGIN = 28;
+const IMAGE_HEADING_SIZE = 14;
+const IMAGE_HEADING_SPACE = 26;
 
 async function loadAttachmentBytes(att) {
   const fileUrl = att.fileUrl || '';
@@ -24,12 +26,15 @@ function imageKind(att) {
 
 /**
  * Convert attachments to a single PDF: PDF files are appended page by page and
- * JPG/PNG files are placed on an A4 page each. Unreadable files are skipped.
+ * JPG/PNG files are placed on an A4 page each. When imageHeading is set, it is
+ * printed above each image or (scaled) PDF page.
+ * Unreadable files are skipped.
  * Returns null when nothing could be added.
  */
 async function attachmentsToPdf(attachments, loadBytes = loadAttachmentBytes) {
-  const { PDFDocument } = require('pdf-lib');
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
   const out = await PDFDocument.create();
+  let headingFont;
   for (const att of attachments || []) {
     const isPdf = String(att.mimeType || '').toLowerCase() === 'application/pdf'
       || /\.pdf$/i.test(att.originalName || att.filename || '');
@@ -37,20 +42,45 @@ async function attachmentsToPdf(attachments, loadBytes = loadAttachmentBytes) {
     if (!isPdf && !kind) continue;
     try {
       const bytes = await loadBytes(att);
+      const heading = att.imageHeading;
+      if (heading && !headingFont) headingFont = await out.embedFont(StandardFonts.HelveticaBold);
+      const headingSpace = heading ? IMAGE_HEADING_SPACE : 0;
+      const placeWithHeading = (embedded, sourceWidth, sourceHeight, draw) => {
+        const landscape = sourceWidth > sourceHeight;
+        const [pageWidth, pageHeight] = landscape ? [A4_PORTRAIT[1], A4_PORTRAIT[0]] : A4_PORTRAIT;
+        const scale = Math.min((pageWidth - IMAGE_MARGIN * 2) / sourceWidth, (pageHeight - IMAGE_MARGIN * 2 - headingSpace) / sourceHeight, 1);
+        const width = sourceWidth * scale;
+        const height = sourceHeight * scale;
+        const y = (pageHeight - height - headingSpace) / 2;
+        const page = out.addPage([pageWidth, pageHeight]);
+        draw(page, embedded, { x: (pageWidth - width) / 2, y, width, height });
+        if (heading) {
+          page.drawText(heading, {
+            x: (pageWidth - headingFont.widthOfTextAtSize(heading, IMAGE_HEADING_SIZE)) / 2,
+            y: y + height + 10,
+            size: IMAGE_HEADING_SIZE,
+            font: headingFont,
+          });
+        }
+      };
       if (isPdf) {
         const src = await PDFDocument.load(bytes);
-        const copied = await out.copyPages(src, src.getPageIndices());
-        copied.forEach(page => out.addPage(page));
+        let embeddedPages = null;
+        if (heading) {
+          // Shrink each PDF page onto a fresh page so the heading never covers its content.
+          embeddedPages = await out.embedPages(src.getPages()).catch(() => null);
+        }
+        if (embeddedPages) {
+          embeddedPages.forEach(embedded => placeWithHeading(embedded, embedded.width, embedded.height,
+            (page, item, box) => page.drawPage(item, box)));
+        } else {
+          const copied = await out.copyPages(src, src.getPageIndices());
+          copied.forEach(page => out.addPage(page));
+        }
         continue;
       }
       const image = kind === 'png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
-      const landscape = image.width > image.height;
-      const [pageWidth, pageHeight] = landscape ? [A4_PORTRAIT[1], A4_PORTRAIT[0]] : A4_PORTRAIT;
-      const scale = Math.min((pageWidth - IMAGE_MARGIN * 2) / image.width, (pageHeight - IMAGE_MARGIN * 2) / image.height, 1);
-      const width = image.width * scale;
-      const height = image.height * scale;
-      const page = out.addPage([pageWidth, pageHeight]);
-      page.drawImage(image, { x: (pageWidth - width) / 2, y: (pageHeight - height) / 2, width, height });
+      placeWithHeading(image, image.width, image.height, (page, item, box) => page.drawImage(item, box));
     } catch {
       // Skip unreadable, encrypted or missing files so the rest of the document still prints.
     }

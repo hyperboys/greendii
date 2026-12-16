@@ -298,8 +298,14 @@ function canFitSinglePage(
   return requiredHeight <= pageHeight
 }
 
+export type PrintableWorkOrder = Pick<WorkOrder,
+  'woNo' | 'createdAt' | 'project' | 'location' | 'products' | 'responsibility' | 'customerName'
+  | 'contactName' | 'contactTel' | 'salesId' | 'sales' | 'installDate' | 'qcDate' | 'docChecklist'
+  | 'items' | 'quotation' | 'remark' | 'approvalLogs' | 'attachments'
+>
+
 interface Props {
-  doc: WorkOrder
+  doc: PrintableWorkOrder
   settings: Settings | null
   onReady?: () => void
   embedPdfAttachments?: boolean

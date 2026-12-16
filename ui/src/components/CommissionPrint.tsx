@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
-import type { ApprovalLog, Attachment, CommissionRequest, CommissionRequestDetail } from '@/types'
+import type { ApprovalLog, CommissionRequest, CommissionRequestDetail } from '@/types'
 import { formatBangkokDate, formatBangkokDateTime } from '@/lib/timezone'
-import { resolveFileUrl } from '@/lib/api'
 
 interface PrintLine {
   description: string
@@ -164,14 +163,10 @@ export default function CommissionPrint({ doc, section }: { doc: CommissionReque
             <CommissionIdentityItem
               label={`1. ค่า Commission Sale (${doc.saleUser?.fullName || '-'})`}
               idCardText={doc.saleIdCardText}
-              attachments={doc.attachments || []}
-              category="commission-sale-id-card"
             />
             <CommissionIdentityItem
               label="1. ค่า Commission Customer"
               idCardText={doc.customerIdCardText}
-              attachments={doc.attachments || []}
-              category="commission-customer-id-card"
             />
             <div className="commission-note">หมายเหตุ : {doc.coverRemark || ''}</div>
           </div>
@@ -217,33 +212,10 @@ function FitToPage({ children }: { children: ReactNode }) {
   return <div ref={ref} className="commission-page-fit">{children}</div>
 }
 
-function CommissionIdentityItem({
-  label,
-  idCardText,
-  attachments,
-  category,
-}: {
-  label: string
-  idCardText?: string | null
-  attachments: Attachment[]
-  category: string
-}) {
-  const files = attachments.filter(attachment => attachment.category === category)
+function CommissionIdentityItem({ label, idCardText }: { label: string; idCardText?: string | null }) {
   return (
     <div className="commission-identity-item">
       <div>{label}<br />ใช้บัตรประชาชน {idCardText || ''}</div>
-      {files.length > 0 && (
-        <div className="commission-identity-files">
-          {files.map(file => {
-            const fileUrl = resolveFileUrl(file.fileUrl)
-            return file.mimeType.startsWith('image/') ? (
-              <img key={file.id} className="commission-identity-image" src={fileUrl} alt={file.originalName} />
-            ) : (
-              <a key={file.id} className="commission-identity-file" href={fileUrl}>{file.originalName}</a>
-            )
-          })}
-        </div>
-      )}
     </div>
   )
 }

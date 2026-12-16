@@ -645,15 +645,21 @@ test('Concurrent commission transitions serialize and released work can be claim
     assert.equal(state.work.commissionPaidAmount.toString(), '131175');
 });
 
-test('Commission PDF appends each WO form with its PO, readable QO and MIN in order', async t => {
+test('Commission PDF places the WO after its readable quotations and appends labeled ID card images last', async t => {
   const express = require('express');
   const calls = [];
   const prisma = {
     commissionRequest: {
-      findUnique: async () => ({
+      findUnique: async ({ select }) => ({
         requestNo: 'CR-1', saleUserId: 'sale-1', approvalRoles: [],
-        details: [
-          { id: 'd1', work: { quotationId: 'q1', quotationLinks: [{ quotationId: 'q1' }, { quotationId: 'q-denied' }], attachments: [
+        attachments: [
+          { category: 'commission-customer-id-card', originalName: 'customer-id.jpg' },
+          { category: 'commission-sale-id-card', originalName: 'sale-id.png' },
+        ],
+        details: select.details.where
+          ? (select.details.where.id === 'd1' ? [{ work: { woNo: 'WO-1', items: [] } }] : [])
+          : [
+          { id: 'd1', work: { quotationId: 'q1', quotationLinks: [{ quotationId: 'q1' }, { quotationId: 'q-denied' }, { quotationId: 'q2' }], attachments: [
             { category: 'mom', originalName: 'min1.pdf' }, { category: 'po', originalName: 'po1.pdf' },
           ] } },
           { id: 'd2', work: { quotationId: null, quotationLinks: [], attachments: [] } },
@@ -668,13 +674,23 @@ test('Commission PDF appends each WO form with its PO, readable QO and MIN in or
     t.after(() => { if (previous) require.cache[resolved] = previous; else delete require.cache[resolved]; });
   };
   mock('../src/lib/prisma', prisma);
-  mock('../src/middleware/auth', { authenticate: (req, _res, next) => { req.user = { id: 'sale-1', role: 'sales' }; next(); } });
+  mock('../src/middleware/auth', { authenticate: (req, _res, next) => {
+    req.user = { id: req.headers['x-test-user'] || 'sale-1', role: 'sales' };
+    next();
+  } });
   mock('../src/lib/pdf', {
     getUiBaseUrl: () => 'http://ui',
-    renderUrlToPdf: async url => { calls.push(url.replace(/\?token=[^&]*&?/, '?').replace(/\?$/, '')); return Buffer.from(url); },
+    renderUrlToPdf: async (url, options) => {
+      if (new URL(url).searchParams.has('work')) assert.equal(options?.requireReady, true);
+      calls.push(url.replace(/\?token=[^&]*&?/, '?').replace(/\?$/, ''));
+      return Buffer.from(url);
+    },
   });
   mock('../src/lib/pdfMerge', {
-    attachmentsToPdf: async files => { calls.push(`files:${files.map(file => file.originalName).join(',')}`); return null; },
+    attachmentsToPdf: async files => {
+      calls.push(`files:${files.map(file => file.imageHeading ? `${file.originalName} (${file.imageHeading})` : file.originalName).join(',')}`);
+      return null;
+    },
     mergePdfBuffers: async buffers => Buffer.from(`merged:${buffers.filter(Boolean).length}`),
   });
   mock('../src/routes/quotations', { assertQuotationReadableForApproval: async (_req, quotation) => {
@@ -689,19 +705,32 @@ test('Commission PDF appends each WO form with its PO, readable QO and MIN in or
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => { server.closeAllConnections(); server.close(); });
-  const response = await fetch(`http://127.0.0.1:${server.address().port}/commissions/request-1/pdf`);
+  const base = `http://127.0.0.1:${server.address().port}/commissions/request-1`;
+  const response = await fetch(`${base}/pdf`);
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), 'merged:4');
+  assert.equal(await response.text(), 'merged:7');
   assert.deepEqual(calls, [
     'http://ui/print/commission/request-1?section=cover',
     'http://ui/print/commission/request-1?section=d1',
     'files:po1.pdf',
     'http://ui/print/quotation/q1?mode=pdf',
+    'http://ui/print/quotation/q2?mode=pdf',
+    'http://ui/print/commission/request-1?work=d1',
     'files:min1.pdf',
     'http://ui/print/commission/request-1?section=d2',
     'files:',
+    'http://ui/print/commission/request-1?work=d2',
     'files:',
+    'files:sale-id.png (Sale ID Card),customer-id.jpg (Customer ID Card)',
   ]);
+  await t.test('work-order print data is scoped to the commission detail and viewer', async () => {
+    const url = `${base}/details/d1/work-order`;
+    const allowed = await fetch(url);
+    assert.equal(allowed.status, 200);
+    assert.deepEqual(await allowed.json(), { woNo: 'WO-1', items: [] });
+    assert.equal((await fetch(`${base}/details/unrelated/work-order`)).status, 404);
+    assert.equal((await fetch(url, { headers: { 'x-test-user': 'other-sale' } })).status, 403);
+  });
 });
 
 test('Commission attachment pages embed PDFs and images and skip unreadable files', async () => {
@@ -723,4 +752,28 @@ test('Commission attachment pages embed PDFs and images and skip unreadable file
   ], load);
   assert.equal((await PDFDocument.load(pdf)).getPageCount(), 3);
   assert.equal(await attachmentsToPdf([{ originalName: 'broken.pdf', mimeType: 'application/pdf' }], load), null);
+});
+
+test('ID card images and PDF pages have their own heading on the same PDF page', async () => {
+  const { PDFDocument, PDFArray, PDFRawStream, decodePDFRawStream } = require('pdf-lib');
+  const { attachmentsToPdf } = require('../src/lib/pdfMerge');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const source = await PDFDocument.create();
+  source.addPage([400, 250]).drawRectangle({ x: 10, y: 10, width: 100, height: 60 });
+  const sourcePdf = Buffer.from(await source.save());
+  const headings = ['Sale ID Card', 'Customer ID Card'];
+  const pdf = await attachmentsToPdf([
+    { mimeType: 'image/png', imageHeading: headings[0] },
+    { mimeType: 'application/pdf', imageHeading: headings[1] },
+  ], async att => att.mimeType === 'image/png' ? png : sourcePdf);
+  const pages = (await PDFDocument.load(pdf)).getPages();
+  assert.equal(pages.length, headings.length);
+  pages.forEach((page, index) => {
+    const content = page.node.Contents();
+    assert.ok(content instanceof PDFArray);
+    const stream = content.lookup(0, PDFRawStream);
+    const operators = Buffer.from(decodePDFRawStream(stream).decode()).toString('ascii');
+    assert.match(operators, index === 0 ? /\/Image-\d+ Do/ : /\/EmbeddedPdfPage-\d+ Do/);
+    assert.ok(operators.includes(`<${Buffer.from(headings[index]).toString('hex').toUpperCase()}> Tj`));
+  });
 });

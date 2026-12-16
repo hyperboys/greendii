@@ -29,6 +29,10 @@ const commissionAttachments = {
   orderBy: [{ uploadedAt: 'desc' }, { id: 'asc' }],
 };
 const commissionDetailOrder = [{ createdAt: 'asc' }, { id: 'asc' }];
+const COMMISSION_ID_CARD_SECTIONS = [
+  { category: 'commission-sale-id-card', imageHeading: 'Sale ID Card' },
+  { category: 'commission-customer-id-card', imageHeading: 'Customer ID Card' },
+];
 const nonCancelledCommissionRequestDetail = {
   commissionRequest: { is: { status: { not: 'CANCELLED' } } },
 };
@@ -468,6 +472,42 @@ router.get('/:id', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.get('/:id/details/:detailId/work-order', async (req, res, next) => {
+  try {
+    const request = await prisma.commissionRequest.findUnique({
+      where: { id: req.params.id },
+      select: {
+        saleUserId: true,
+        approvalRoles: true,
+        details: {
+          where: { id: req.params.detailId },
+          select: {
+            work: {
+              select: {
+                id: true, woNo: true, createdAt: true, project: true, location: true, products: true,
+                responsibility: true, customerName: true, contactName: true, contactTel: true,
+                salesId: true, installDate: true, qcDate: true, docChecklist: true, items: true, remark: true,
+                sales: { select: { id: true, fullName: true, signatureText: true } },
+                quotation: { select: { id: true, quoNo: true, items: { orderBy: { seq: 'asc' } } } },
+                approvalLogs: {
+                  include: { approver: { select: { id: true, fullName: true, role: true, signatureText: true } } },
+                  orderBy: { actedAt: 'asc' },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!request) invalid('ไม่พบใบเบิกคอมมิชชัน', 404);
+    assertCanViewRequest(req, request);
+    const work = request.details[0]?.work;
+    if (!work) invalid('ไม่พบใบสั่งงานในใบเบิกคอมมิชชัน', 404);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(work);
+  } catch (error) { next(error); }
+});
+
 router.get('/:id/pdf', async (req, res, next) => {
   try {
     const request = await prisma.commissionRequest.findUnique({
@@ -476,6 +516,11 @@ router.get('/:id/pdf', async (req, res, next) => {
         requestNo: true,
         saleUserId: true,
         approvalRoles: true,
+        attachments: {
+          where: { category: { in: COMMISSION_ID_CARD_SECTIONS.map(({ category }) => category) } },
+          select: { category: true, filename: true, fileUrl: true, mimeType: true, originalName: true },
+          orderBy: [{ uploadedAt: 'asc' }, { id: 'asc' }],
+        },
         details: {
           orderBy: commissionDetailOrder,
           select: {
@@ -504,10 +549,10 @@ router.get('/:id/pdf', async (req, res, next) => {
     const uiBase = getUiBaseUrl(req);
     const commissionUrl = `${uiBase}/print/commission/${req.params.id}?token=${token}`;
     const commissionOptions = { margin: { top: '6mm', right: '6mm', bottom: '6mm', left: '6mm' } };
-    // Each WO form is followed by that WO's PO files, linked quotations (QO) and MIN files.
     const buffers = [await renderUrlToPdf(`${commissionUrl}&section=cover`, commissionOptions)];
     for (const detail of request.details || []) {
-      buffers.push(await renderUrlToPdf(`${commissionUrl}&section=${encodeURIComponent(detail.id)}`, commissionOptions));
+      const detailId = encodeURIComponent(detail.id);
+      buffers.push(await renderUrlToPdf(`${commissionUrl}&section=${detailId}`, commissionOptions));
       const files = detail.work?.attachments || [];
       buffers.push(await attachmentsToPdf(files.filter(att => att.category === 'po')));
       const quotationIds = [...new Set([
@@ -524,9 +569,14 @@ router.get('/:id/pdf', async (req, res, next) => {
           // Skip a quotation the user cannot read or that fails to render so the rest of the package still prints.
         }
       }
+      buffers.push(await renderUrlToPdf(`${commissionUrl}&work=${detailId}`, { requireReady: true }));
       buffers.push(await attachmentsToPdf(files.filter(att => att.category === 'mom')));
     }
+    // ID cards are appended after all WO packages instead of appearing on the cover.
+    buffers.push(await attachmentsToPdf(COMMISSION_ID_CARD_SECTIONS.flatMap(({ category, imageHeading }) =>
+      (request.attachments || []).filter(att => att.category === category).map(att => ({ ...att, imageHeading })))));
     const pdf = await mergePdfBuffers(buffers);
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${request.requestNo || 'commission'}.pdf"`);
     res.send(pdf);

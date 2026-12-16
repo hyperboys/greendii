@@ -630,27 +630,6 @@
   flex: 0 0 48mm;
 }
 
-.commission-identity-files {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2mm;
-  min-width: 0;
-}
-
-.commission-identity-image {
-  display: block;
-  max-width: 50mm;
-  max-height: 30mm;
-  object-fit: contain;
-  object-position: left top;
-}
-
-.commission-identity-file {
-  color: inherit;
-  text-decoration: underline;
-  overflow-wrap: anywhere;
-}
-
 .commission-signatures {
   display: grid;
   grid-template-columns: 1fr 1fr;

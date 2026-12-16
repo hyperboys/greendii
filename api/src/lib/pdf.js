@@ -53,6 +53,7 @@ function getBrowser() {
  * @param {number} [opts.timeoutMs=45000] - Navigation/wait timeout
  * @param {string} [opts.format='A4']
  * @param {object} [opts.margin] - { top, right, bottom, left } e.g. '6mm'
+ * @param {boolean} [opts.requireReady=false] - Reject instead of printing an unready page
  * @returns {Promise<Buffer>}
  */
 async function renderUrlToPdf(url, opts = {}) {
@@ -60,6 +61,7 @@ async function renderUrlToPdf(url, opts = {}) {
     timeoutMs = 45000,
     format = 'A4',
     margin = { top: '6mm', right: '6mm', bottom: '10mm', left: '6mm' },
+    requireReady = false,
   } = opts;
 
   const browser = await getBrowser();
@@ -69,7 +71,9 @@ async function renderUrlToPdf(url, opts = {}) {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
     // Wait for the print page to signal it has finished rendering & loading fonts.
     await page.waitForFunction('window.__printReady === true', { timeout: timeoutMs })
-      .catch(() => { /* fall through with whatever is rendered */ });
+      .catch(error => {
+        if (requireReady) throw error;
+      });
 
     // Multi-page React print views can flip from a hidden measurement layer to
     // the real page set just before signaling ready. Wait for those page nodes

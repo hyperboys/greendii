@@ -233,7 +233,7 @@ export default function CommissionDetailPage() {
     if (pdfLoading) return
     if (!await confirm({
       title: 'พิมพ์เอกสาร Commission',
-      message: `สร้าง PDF ใบปะหน้าและ Commission Request Form พร้อมเอกสาร PO, QO, MIN ของแต่ละ WO ในใบเบิก ${doc.requestNo}`,
+      message: `สร้าง PDF ใบเบิก ${doc.requestNo} พร้อมใบปะหน้า, Commission Request Form และเอกสาร PO, QO, WO, MIN ของแต่ละงาน โดยแนบสำเนาบัตรประชาชนไว้ท้ายเอกสาร`,
       confirmText: 'พิมพ์',
       tone: 'info',
     })) return

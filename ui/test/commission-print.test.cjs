@@ -64,18 +64,16 @@ test('legacy requests keep blank optional cover fields', () => {
   }
 })
 
-test('cover renders uploaded ID card images under their matching commission entries', () => {
+test('cover lists ID card text only; uploaded ID card files are not rendered on the cover', () => {
   const html = render('DRAFT', [], [], {
+    saleIdCardText: 'SALE-ID',
     attachments: [
       { id: 'sale-card', category: 'commission-sale-id-card', originalName: 'sale.png', mimeType: 'image/png', fileUrl: '/uploads/sale.png' },
-      { id: 'customer-card', category: 'commission-customer-id-card', originalName: 'customer.jpg', mimeType: 'image/jpeg', fileUrl: '/uploads/customer.jpg' },
-      { id: 'general', category: 'commission', originalName: 'other.png', mimeType: 'image/png', fileUrl: '/uploads/other.png' },
+      { id: 'customer-card', category: 'commission-customer-id-card', originalName: 'customer.pdf', mimeType: 'application/pdf', fileUrl: '/uploads/customer.pdf' },
     ],
   })
-  const summary = html.match(/<div class="commission-payment-summary">([\s\S]*?)<div class="commission-signatures">/)[1]
-  assert.match(summary, /commission-identity-item[^>]*>[\s\S]*ค่า Commission Sale[\s\S]*<img[^>]+src="https:\/\/api\.example\/uploads\/sale\.png"/)
-  assert.match(summary, /commission-identity-item[^>]*>[\s\S]*ค่า Commission Customer[\s\S]*<img[^>]+src="https:\/\/api\.example\/uploads\/customer\.jpg"/)
-  assert.doesNotMatch(summary, /other\.png/)
+  assert.match(html, /ใช้บัตรประชาชน SALE-ID/)
+  assert.doesNotMatch(html, /sale\.png|customer\.pdf|<img[^>]+uploads/)
 })
 
 test('cover signatures use the current submission and final approval only', () => {
