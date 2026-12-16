@@ -126,15 +126,17 @@ remain read-only. Source SO data is not changed.
 
 Invoice prints data only on A4, with coordinates aligned to the supplied
 `20261109160056176.pdf` reference. Customer details start at 27.5mm from the
-left and 23.5mm from the top; document details start at 153mm from the left
-and 23.5mm from the top.
+left and 22.5mm from the top; document details start at 153mm from the left
+and 22.5mm from the top.
 Customer branch is separate from the name, beside the tax ID. Item rows start
 at 68.5mm with separate code, description, quantity, unit, price, discount and
 amount columns. Zero line discounts are blank. The invoice-level discount label
 is centered in the preprinted Discount column, with its value in Amount.
-Descriptions continue onto additional pages without repeating quantities or amounts.
+Invoice item rows reserve 18 px per wrapped line plus 6 px per row, so a
+single-line row is 6.35 mm tall at actual size. Descriptions continue onto
+additional pages without repeating quantities or amounts.
 The discount, totals, VAT rate and Thai amount text appear only on the final page
-and sit 2 mm higher than the original reference coordinates to clear the printed borders.
+and sit 4 mm higher than the original reference coordinates to clear the printed borders.
 
 Print at 100% scale with browser headers/footers disabled and no additional
 margins. No stationery background, borders, titles or signatures are added.

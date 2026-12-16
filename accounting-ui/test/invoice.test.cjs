@@ -333,28 +333,28 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
   };
   const html = renderToStaticMarkup(React.createElement(invoicePrint.InvoiceDocument, { document: doc }));
   for (const [left, top, value] of [
-    ["27.5", "23.5", "T027"], ["27.5", "29", "Reference Customer"],
-    ["53", "23.5", "TAX ID: 1234567890123"], ["93", "23.5", "สาขา 00000"],
-    ["29.5", "47", "PO-REFERENCE"], ["27.5", "53", "Reference remark"],
-    ["153", "23.5", "10/11/2569"], ["153", "29", "IV-REFERENCE"], ["153", "34.5", "Salesperson"],
-    ["153", "40", "30　วัน"], ["153", "45.5", "10/12/2569"],
-    ["170.5", "200.5", "54,500.00"], ["160.5", "208", "7%"],
-    ["170.5", "208", "3,815.00"], ["170.5", "218.5", "58,315.00"],
+    ["27.5", "22.5", "T027"], ["27.5", "28", "Reference Customer"],
+    ["53", "22.5", "TAX ID: 1234567890123"], ["93", "22.5", "สาขา 00000"],
+    ["29.5", "46", "PO-REFERENCE"], ["27.5", "52", "Reference remark"],
+    ["153", "22.5", "10/11/2569"], ["153", "28", "IV-REFERENCE"], ["153", "33.5", "Salesperson"],
+    ["153", "39", "30　วัน"], ["153", "44.5", "10/12/2569"],
+    ["170.5", "198.5", "54,500.00"], ["160.5", "206", "7%"],
+    ["170.5", "206", "3,815.00"], ["170.5", "216.5", "58,315.00"],
   ]) {
     assert.ok(html.includes(`style="left:${left}mm;top:${top}mm;`) && html.includes(`>${value}</div>`), `${value} at ${left},${top}mm`);
     assert.ok(new RegExp(`style="left:${left}mm;top:${top}mm;[^"]*">${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</div>`).test(html));
   }
   assert.equal((html.match(/class="iv-overlay/g) || []).length, 1);
-  assert.ok(html.includes(`class="iv-item" style="height:${(7 * 21 + 6) * 25.4 / 96}mm"`));
+  assert.ok(html.includes(`class="iv-item" style="height:${132 * 25.4 / 96}mm"`));
   assert.equal((html.match(/>1\.00<\/div>/g) || []).length, 2);
   assert.equal((html.match(/>Lot<\/div>/g) || []).length, 2);
   assert.match(html, /ห้าหมื่นแปดพันสามร้อยสิบห้าบาทถ้วน/);
   assert.doesNotMatch(html, /Reference Customer สำนักงานใหญ่|\(Lot\)|>0\.00<\/div>|1\/1|SO-HIDDEN/);
   const styles = invoicePrint.InvoicePrintStyles({ allowed: true }).props.children;
-  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:27\.5mm;top:29mm;width:105mm;height:5\.5mm"/);
-  assert.match(html, /data-print-fit="true" class="iv-value" style="left:27\.5mm;top:34\.5mm;width:105mm;height:12mm"/);
-  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:53mm;top:23\.5mm;width:39mm;height:5\.5mm"/);
-  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:93mm;top:23\.5mm;width:39\.5mm;height:5\.5mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:27\.5mm;top:28mm;width:105mm;height:5\.5mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value" style="left:27\.5mm;top:33\.5mm;width:105mm;height:12mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:53mm;top:22\.5mm;width:39mm;height:5\.5mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:93mm;top:22\.5mm;width:39\.5mm;height:5\.5mm"/);
   assert.match(styles, /#iv-print-doc \{ font-size: 8\.5pt; \}/);
   assert.match(styles, /\.iv-value\.iv-single-line \{ white-space: nowrap; \}/);
   assert.match(styles, /left: 8\.5mm; top: 68\.5mm; width: 185mm/);
@@ -368,7 +368,7 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
 test("Invoice pagination reserves footer space and prints long descriptions, units and amounts once", () => {
   const desc = Array.from({ length: 60 }, (_, i) => `Description ${i + 1}`).join("\n");
   const items = [{ ...delivery.newDeliveryOrderLine(), partNo: "LONG", desc, unit: "Lot", qty: 1, unitPrice: 1234.56, discount: 0, amount: 1234.56 }];
-  const pages = deliveryPrint.deliveryOrderPrintPages(items, 40, 21, 450);
+  const pages = deliveryPrint.deliveryOrderPrintPages(items, 40, 18, 450);
   assert.ok(pages.length > 1);
   for (const page of pages) assert.ok(page.reduce((sum, row) => sum + row.height, 0) <= 450);
   assert.equal(pages.flat().map(row => row.item.desc).join("\n"), desc);
@@ -382,9 +382,9 @@ test("Invoice pagination reserves footer space and prints long descriptions, uni
   assert.equal((html.match(/1,234\.56/g) || []).length, 2, "one unit price and one amount, not repeated on continuation pages");
   assert.equal((html.match(/>Lot<\/div>/g) || []).length, 1);
   assert.equal((html.match(/>หักส่วนลด<\/div>/g) || []).length, 1);
-  assert.match(html, /class="iv-value text-center" style="left:152mm;top:191\.5mm;width:18\.5mm;height:5\.5mm">หักส่วนลด<\/div>/);
-  assert.match(html, /style="left:170\.5mm;top:191\.5mm;width:23mm;height:5\.5mm">34\.56<\/div>/);
-  assert.match(html, /style="left:37mm;top:199mm;width:110mm;height:6mm">\(หนึ่งพันสองร้อยบาทถ้วน\)<\/div>/);
+  assert.match(html, /class="iv-value text-center" style="left:152mm;top:189\.5mm;width:18\.5mm;height:5\.5mm">หักส่วนลด<\/div>/);
+  assert.match(html, /style="left:170\.5mm;top:189\.5mm;width:23mm;height:5\.5mm">34\.56<\/div>/);
+  assert.match(html, /style="left:37mm;top:197mm;width:110mm;height:6mm">\(หนึ่งพันสองร้อยบาทถ้วน\)<\/div>/);
   assert.doesNotMatch(html, /ส่วนลดท้ายเอกสาร 34\.56 บาท/);
   assert.equal((html.match(/>1,200\.00<\/div>/g) || []).length, 2, "final subtotal and net only");
   assert.doesNotMatch(html, />7%<\/div>/);
@@ -434,7 +434,7 @@ test("Invoice description wraps at word boundaries without losing input and prev
   }));
   assert.ok(editor.includes(lines.join("\n")));
   const withRemark = { ...delivery.newDeliveryOrderLine(), desc: "Long text ".repeat(120), remark: "Remark preserved", unit: "Lot" };
-  const pages = deliveryPrint.deliveryOrderPrintPages([withRemark], 40, 21, 450, 12, 6, invoiceDescriptionLines);
+  const pages = deliveryPrint.deliveryOrderPrintPages([withRemark], 40, 18, 450, 12, 6, invoiceDescriptionLines);
   assert.ok(pages.length > 1);
   assert.equal(pages.flat().map(row => row.item.desc).join("\n").split("Remark preserved").length - 1, 1);
 });

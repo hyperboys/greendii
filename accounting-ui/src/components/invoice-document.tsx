@@ -9,7 +9,7 @@ const INVOICE_PRINT_FONT_SIZE = 8.5;
 const money = (value: number | string) => Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function InvoiceDocument({ document: doc, onReady }: { document: Invoice; onReady?: (ready: boolean) => void }) {
-  const pages = deliveryOrderPrintPages(invoiceForm(doc).items, 40, 21, 450, 12, 6, invoiceDescriptionLines);
+  const pages = deliveryOrderPrintPages(invoiceForm(doc).items, 40, 18, 450, 12, 6, invoiceDescriptionLines);
   const root = useRef<HTMLDivElement>(null);
   const [fitError, setFitError] = useState(false);
   useEffect(() => {
@@ -34,18 +34,18 @@ export function InvoiceDocument({ document: doc, onReady }: { document: Invoice;
   }, [doc, onReady]);
   return <><p className={`iv-no-print rounded bg-red-50 p-3 text-red-700 ${fitError ? "" : "hidden"}`} role={fitError ? "alert" : undefined}>ข้อมูลยาวเกินพื้นที่แบบฟอร์ม กรุณาปรับข้อมูลก่อนพิมพ์ ไม่มีการตัดข้อความเพื่อซ่อนข้อมูล</p><div ref={root} id="iv-print-doc" className="mx-auto w-[210mm] text-black">
     {pages.map((rows, pageIndex) => <article key={pageIndex} className="iv-overlay relative h-[297mm] w-[210mm] bg-white leading-tight">
-      <div data-print-fit className="iv-value iv-single-line" style={{ left: "27.5mm", top: "23.5mm", width: "24mm", height: "5.5mm" }}>{doc.customerCode || doc.customer?.code}</div>
-      <div data-print-fit className="iv-value iv-single-line" style={{ left: "27.5mm", top: "29mm", width: "105mm", height: "5.5mm" }}>{doc.customerName || doc.customer?.name}</div>
-      <div data-print-fit className="iv-value" style={{ left: "27.5mm", top: "34.5mm", width: "105mm", height: "12mm" }}>{doc.address}</div>
-      <div data-print-fit className="iv-value iv-single-line" style={{ left: "53mm", top: "23.5mm", width: "39mm", height: "5.5mm" }}>{doc.taxId ? `TAX ID: ${doc.taxId}` : ""}</div>
-      <div data-print-fit className="iv-value iv-single-line" style={{ left: "93mm", top: "23.5mm", width: "39.5mm", height: "5.5mm" }}>{doc.customerBranch ? `สาขา ${doc.customerBranch}` : ""}</div>
-      <div data-print-fit className="iv-value" style={{ left: "29.5mm", top: "47mm", width: "113mm", height: "5.5mm" }}>{doc.customerPoNo}</div>
-      <div data-print-fit className="iv-value" style={{ left: "27.5mm", top: "53mm", width: "115mm", height: "11mm" }}>{doc.remark}</div>
-      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "23.5mm", width: "45mm", height: "5.5mm" }}>{formatAccountingDate(doc.ivDate)}</div>
-      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "29mm", width: "45mm", height: "5.5mm" }}>{doc.ivNo}</div>
-      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "34.5mm", width: "45mm", height: "5.5mm" }}>{doc.responsibleSaleName}</div>
-      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "40mm", width: "45mm", height: "5.5mm" }}>{doc.creditTerm}　วัน</div>
-      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "45.5mm", width: "45mm", height: "5.5mm" }}>{formatAccountingDate(doc.dueDate)}</div>
+      <div data-print-fit className="iv-value iv-single-line" style={{ left: "27.5mm", top: "22.5mm", width: "24mm", height: "5.5mm" }}>{doc.customerCode || doc.customer?.code}</div>
+      <div data-print-fit className="iv-value iv-single-line" style={{ left: "27.5mm", top: "28mm", width: "105mm", height: "5.5mm" }}>{doc.customerName || doc.customer?.name}</div>
+      <div data-print-fit className="iv-value" style={{ left: "27.5mm", top: "33.5mm", width: "105mm", height: "12mm" }}>{doc.address}</div>
+      <div data-print-fit className="iv-value iv-single-line" style={{ left: "53mm", top: "22.5mm", width: "39mm", height: "5.5mm" }}>{doc.taxId ? `TAX ID: ${doc.taxId}` : ""}</div>
+      <div data-print-fit className="iv-value iv-single-line" style={{ left: "93mm", top: "22.5mm", width: "39.5mm", height: "5.5mm" }}>{doc.customerBranch ? `สาขา ${doc.customerBranch}` : ""}</div>
+      <div data-print-fit className="iv-value" style={{ left: "29.5mm", top: "46mm", width: "113mm", height: "5.5mm" }}>{doc.customerPoNo}</div>
+      <div data-print-fit className="iv-value" style={{ left: "27.5mm", top: "52mm", width: "115mm", height: "11mm" }}>{doc.remark}</div>
+      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "22.5mm", width: "45mm", height: "5.5mm" }}>{formatAccountingDate(doc.ivDate)}</div>
+      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "28mm", width: "45mm", height: "5.5mm" }}>{doc.ivNo}</div>
+      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "33.5mm", width: "45mm", height: "5.5mm" }}>{doc.responsibleSaleName}</div>
+      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "39mm", width: "45mm", height: "5.5mm" }}>{doc.creditTerm}　วัน</div>
+      <div data-print-fit className="iv-value" style={{ left: "153mm", top: "44.5mm", width: "45mm", height: "5.5mm" }}>{formatAccountingDate(doc.dueDate)}</div>
       <div className="iv-items">
         {rows.map(({ item, height, continuation }, index) => <div key={index} className="iv-item" style={{ height: `${height * 25.4 / 96}mm` }}>
           <div data-print-fit>{item.partNo}</div>
@@ -60,14 +60,14 @@ export function InvoiceDocument({ document: doc, onReady }: { document: Invoice;
       {pages.length > 1 && <div className="iv-value text-[10pt]" style={{ left: "8.5mm", top: "188.5mm", width: "125mm" }}>{pageIndex + 1}/{pages.length}</div>}
       {pageIndex === pages.length - 1 && <>
         {Number(doc.discount) !== 0 && <>
-          <div data-print-fit className="iv-value text-center" style={{ left: "152mm", top: "191.5mm", width: "18.5mm", height: "5.5mm" }}>หักส่วนลด</div>
-          <div data-print-fit className="iv-value text-right" style={{ left: "170.5mm", top: "191.5mm", width: "23mm", height: "5.5mm" }}>{money(doc.discount)}</div>
+          <div data-print-fit className="iv-value text-center" style={{ left: "152mm", top: "189.5mm", width: "18.5mm", height: "5.5mm" }}>หักส่วนลด</div>
+          <div data-print-fit className="iv-value text-right" style={{ left: "170.5mm", top: "189.5mm", width: "23mm", height: "5.5mm" }}>{money(doc.discount)}</div>
         </>}
-        <div data-print-fit className="iv-value" style={{ left: "37mm", top: "199mm", width: "110mm", height: "6mm" }}>({billingAmountText(doc.netAmount)})</div>
-        <div data-print-fit className="iv-value text-right" style={{ left: "170.5mm", top: "200.5mm", width: "23mm", height: "5.5mm" }}>{money(Number(doc.subTotal) - Number(doc.discount))}</div>
-        <div data-print-fit className="iv-value" style={{ left: "160.5mm", top: "208mm", width: "10mm", height: "5.5mm" }}>{doc.vatConfig === "VAT7%" ? "7%" : ""}</div>
-        <div data-print-fit className="iv-value text-right" style={{ left: "170.5mm", top: "208mm", width: "23mm", height: "5.5mm" }}>{money(doc.vat)}</div>
-        <div data-print-fit className="iv-value text-right" style={{ left: "170.5mm", top: "218.5mm", width: "23mm", height: "5.5mm" }}>{money(doc.netAmount)}</div>
+        <div data-print-fit className="iv-value" style={{ left: "37mm", top: "197mm", width: "110mm", height: "6mm" }}>({billingAmountText(doc.netAmount)})</div>
+        <div data-print-fit className="iv-value text-right" style={{ left: "170.5mm", top: "198.5mm", width: "23mm", height: "5.5mm" }}>{money(Number(doc.subTotal) - Number(doc.discount))}</div>
+        <div data-print-fit className="iv-value" style={{ left: "160.5mm", top: "206mm", width: "10mm", height: "5.5mm" }}>{doc.vatConfig === "VAT7%" ? "7%" : ""}</div>
+        <div data-print-fit className="iv-value text-right" style={{ left: "170.5mm", top: "206mm", width: "23mm", height: "5.5mm" }}>{money(doc.vat)}</div>
+        <div data-print-fit className="iv-value text-right" style={{ left: "170.5mm", top: "216.5mm", width: "23mm", height: "5.5mm" }}>{money(doc.netAmount)}</div>
       </>}
     </article>)}
   </div></>;
