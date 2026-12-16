@@ -204,6 +204,7 @@ app.use('/api/pr-types', prTypesRoutes);
 app.use('/api/quotations', quotationsRoutes);
 app.use('/api/workorders', workordersRoutes);
 app.use('/api/commissions', require('./routes/commissions'));
+app.use('/api/contractor-payments', require('./routes/contractor-payments'));
 app.use('/api/commission-reports', require('./routes/commission-reports'));
 app.use('/api/workorder-emails', workorderEmailsRoutes);
 app.use('/api/handovers', handoversRoutes);

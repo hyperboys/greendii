@@ -11,6 +11,7 @@ const invoiceDescriptionSource = require("node:fs").readFileSync(require("node:p
 const invoiceDescriptionJs = require("typescript").transpileModule(invoiceDescriptionSource, { compilerOptions: { module: require("typescript").ModuleKind.CommonJS } }).outputText;
 require("node:vm").runInNewContext(invoiceDescriptionJs, { module: invoiceDescriptionModule, exports: invoiceDescriptionModule.exports });
 module.exports = {
+  "@/lib/accounting-sale-links": { saleContractorPaymentHref: () => null },
   "@/lib/company-print-details": companyDetailsModule.exports,
   "@/lib/invoice-description": invoiceDescriptionModule.exports,
   "@/components/ar-document-information": ar,

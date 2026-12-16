@@ -6,6 +6,7 @@ const { recordAuditLog } = require('../lib/auditTrail');
 const { invalid } = require('../lib/deliveryOrder');
 const { getPagination, paginated } = require('../lib/pagination');
 const { DOCUMENTS, ROLLOUT_READY, documentType, validateConfiguration, currentCycle, eligibleForCycle } = require('../lib/accountingApproval');
+const accountingDocuments = Object.entries(DOCUMENTS).filter(([docType]) => docType !== 'ps');
 
 router.use(authenticate);
 
@@ -13,7 +14,7 @@ router.get('/configuration', requireRole('admin'), async (_req, res, next) => {
   try {
     const saved = await prisma.accountingApprovalConfig.findMany();
     res.json({ rolloutReady: ROLLOUT_READY,
-      configurations: Object.keys(DOCUMENTS).map(docType => saved.find(row => row.docType === docType) ||
+      configurations: accountingDocuments.map(([docType]) => saved.find(row => row.docType === docType) ||
         { docType, enabled: false, steps: [], revision: 0, updatedAt: null }) });
   } catch (error) { next(error); }
 });
@@ -21,6 +22,7 @@ router.get('/configuration', requireRole('admin'), async (_req, res, next) => {
 router.put('/configuration/:docType', requireRole('admin'), async (req, res, next) => {
   try {
     const docType = req.params.docType;
+    if (docType === 'ps') invalid('ตั้งค่าสายอนุมัติ PS ใน Sale', 404);
     documentType(docType);
     if (!Number.isInteger(req.body?.revision) || req.body.revision < 0) invalid('ต้องระบุ revision ปัจจุบัน');
     res.json(await prisma.$transaction(async tx => {
@@ -43,7 +45,7 @@ router.get('/pending', async (req, res, next) => {
     const access = await getAccountingAccess(req.user);
     if (!access.allowed) invalid('ไม่มีสิทธิ์ Accounting', 403);
     const pending = [];
-    for (const [docType, descriptor] of Object.entries(DOCUMENTS)) {
+    for (const [docType, descriptor] of accountingDocuments) {
       if (!hasAccountingPermission(access, descriptor.module, 'approve')) continue;
       // Only new snapshotted cycles belong in this inbox; legacy one-step
       // documents remain in their existing module lists.
@@ -70,6 +72,7 @@ router.get('/pending', async (req, res, next) => {
 
 router.get('/:docType/:id', async (req, res, next) => {
   try {
+    if (req.params.docType === 'ps') invalid('เปิดเอกสาร PS ใน Sale', 404);
     const descriptor = documentType(req.params.docType);
     const access = await getAccountingAccess(req.user);
     if (!hasAccountingPermission(access, descriptor.module, 'view')) invalid('ไม่มีสิทธิ์ดูเอกสาร Accounting', 403);

@@ -554,6 +554,7 @@ export default function ApprovalFlowPage() {
           />
         ))}
         <CommissionApprovalConfig />
+        <CommissionApprovalConfig contractorPayments />
       </div>
     </div>
   )

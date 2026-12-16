@@ -1,5 +1,3 @@
-import { apiFetch } from "./api";
-
 export type PaymentLine = { desc: string; amount: number | string; remark: string | null };
 export type PaymentInput = {
   docDate: string; poId: string; paymentRound: number | string; whtRate: number | string;
@@ -11,6 +9,7 @@ export type PaymentSource = {
   used?: { before: number; vat: number; gross: number; retention: number }; nextRound?: number;
 };
 export type ContractorPayment = PaymentInput & {
+  canReview?: boolean;
   accountingApproval?: import("./accounting-approval").ApprovalSnapshot | null;
   id: string; psNo: string; poNo: string | null; lifecycleVersion: number; status: string; updatedAt: string;
   createdById: string | null; approvedById: string | null; approvedAt: string | null; vatConfig: string;
@@ -27,8 +26,6 @@ export const paymentStatuses: Record<string, string> = {
 export const paymentActions: Record<PaymentAction, string> = {
   submit: "ส่งอนุมัติ", approve: "อนุมัติ", return: "ส่งกลับแก้ไข", reject: "ปฏิเสธ", cancel: "ยกเลิก",
 };
-export const paymentBase = "/ap/vouchers/ps";
-export const paymentList = "/ap/vouchers?tab=ps";
 export const newPaymentLine = (): PaymentLine => ({ desc: "", amount: "", remark: "" });
 export function newPayment(): PaymentInput {
   return { docDate: new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" }), poId: "", paymentRound: 1,
@@ -50,14 +47,3 @@ export function paymentPreview(form: PaymentInput, vatConfig: string) {
   const wht = percent(form.whtRate), retention = percent(form.retentionRate);
   return { before: before / 100, vat: vat / 100, wht: wht / 100, retention: retention / 100, net: (before + vat - wht - retention) / 100 };
 }
-const api = "/api/ap/contractor-payments";
-export const ContractorPaymentsApi = {
-  list: (query: Record<string, string>) => apiFetch<{ data: ContractorPayment[]; total: number; page: number; totalPages: number }>(`${api}?${new URLSearchParams(query)}`),
-  get: (id: string) => apiFetch<ContractorPayment>(`${api}/${encodeURIComponent(id)}`),
-  sources: (q: string) => apiFetch<PaymentSource[]>(`${api}/sources?${new URLSearchParams({ q })}`),
-  source: (id: string) => apiFetch<PaymentSource>(`${api}/sources/${encodeURIComponent(id)}`),
-  create: (body: PaymentInput) => apiFetch<ContractorPayment>(api, { method: "POST", body: JSON.stringify(body) }),
-  update: (id: string, body: PaymentInput) => apiFetch<ContractorPayment>(`${api}/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
-  action: (id: string, action: PaymentAction, updatedAt: string, reason: string) =>
-    apiFetch<ContractorPayment>(`${api}/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify({ updatedAt, reason }) }),
-};

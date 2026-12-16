@@ -39,7 +39,7 @@ test('PV actual HTTP reservation approval payout evidence reversal and cheque in
       ...(user ? { Authorization: `Bearer ${fixture.token(user)}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const data = await response.json(); assert.equal(response.status, status, JSON.stringify(data)); return data;
   }
-  const base = '/api/ap/payment-vouchers', psBase = '/api/ap/contractor-payments';
+  const base = '/api/ap/payment-vouchers', psBase = '/api/contractor-payments';
   async function ps(round, amount = 1000) {
     let doc = await call(psBase, { method: 'POST', status: 201, body: { docDate: '2026-10-26', poId: 'po', paymentRound: round,
       whtRate: 3, retentionRate: 5, requestKey: randomUUID(), items: [{ desc: `PS Work ${round}`, amount }] } });

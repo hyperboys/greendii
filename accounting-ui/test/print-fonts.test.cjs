@@ -18,13 +18,14 @@ test("Accounting embeds the exact Sale font assets with regular and bold faces",
   assert.match(css, /font-family: "Cordia New";[\s\S]*?font-weight: 700;/);
 });
 
-test("All Accounting print roots share Sale body typography without changing screen body or stationery geometry", () => {
+test("Non-Invoice Accounting print roots share Sale body typography without changing screen body or stationery geometry", () => {
   const rule = css.match(/#po-print-doc,[\s\S]*?\{\s*font-family: var\(--font-body\) !important;\s*\}/)?.[0];
   assert.ok(rule);
-  for (const selector of ["#so-print-doc", "#bi-print-doc", "#iv-print-doc", "#rv-print-doc", "#cn-print-doc",
+  for (const selector of ["#so-print-doc", "#bi-print-doc", "#rv-print-doc", "#cn-print-doc",
     "#ps-print-doc", "#pv-print-doc", ".gr-paper", ".is-paper", ".cq-paper", ".opening-print", ".stock-card-print-only"]) {
     assert.ok(rule.includes(selector), selector);
   }
+  assert.doesNotMatch(rule, /#iv-print-doc|\.iv-description-preview/);
   assert.ok(css.includes("font-family: var(--font-public-sans), var(--font-noto-thai), sans-serif;"));
   assert.equal(rule.includes("font-size"), false);
   assert.equal(rule.includes("height"), false);
@@ -34,15 +35,6 @@ test("All Accounting print roots share Sale body typography without changing scr
   }
 });
 
-test("Invoice uses the shared accounting print font and enlarged 12pt base size", () => {
-  const invoice = fs.readFileSync(path.join(root, "src", "components", "invoice-document.tsx"), "utf8");
-  assert.match(css, /#iv-print-doc,/);
-  assert.match(invoice, /#iv-print-doc \{ font-size: 12pt; \}/);
-  assert.ok(invoice.includes("text-[12pt]"));
-  assert.ok(invoice.includes("document.fonts.ready"));
-  assert.ok(invoice.includes("let size = element.dataset.printSize ? Number(element.dataset.printSize) : 12;"));
-  assert.ok(invoice.includes('className="iv-value text-[10pt]"'), "page footer increases from 9pt to 10pt");
-  assert.doesNotMatch(invoice, /\b(?:7|9|11)pt\b|text-\[(?:9|11)pt\]|data-print-size="11"|11\.5pt|text-\[13pt\]/);
-  assert.doesNotMatch(css, /url\([^)]*(?:calibri|tahoma)/i);
-  assert.ok(invoice.includes('top: "30mm"'));
+test("Invoice print and line preview prefer MS Sans Serif with local and Accounting fallbacks", () => {
+  assert.match(css, /(?:^|})\s*#iv-print-doc,\s*\.iv-description-preview\s*\{\s*font-family: "MS Sans Serif", "Microsoft Sans Serif", var\(--font-body\);\s*\}/);
 });

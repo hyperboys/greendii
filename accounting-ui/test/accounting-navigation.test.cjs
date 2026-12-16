@@ -125,9 +125,7 @@ test("Sidebar groups are accessible, highlight query/detail routes and respect p
   pathname = "/ap/vouchers/po-1/edit";
   html = render();
   assert.match(html, /href="\/ap\/vouchers\?tab=po" aria-current="page"/);
-  pathname = "/ap/vouchers/ps/ps-1/edit";
-  html = render();
-  assert.match(html, /href="\/ap\/vouchers\?tab=ps" aria-current="page"/);
+  assert.doesNotMatch(html, /href="\/ap\/vouchers\?tab=ps"/);
   pathname = "/inventory/issues/is-1/edit";
   html = render();
   assert.match(html, /href="\/inventory\?tab=issues" aria-current="page"/);

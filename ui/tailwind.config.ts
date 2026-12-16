@@ -5,6 +5,7 @@ const config: Config = {
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
+    '../accounting-ui/src/components/{date-input,searchable-select,accounting-document-information,accounting-approval-signatures,ap-document-information}.tsx',
   ],
   theme: {
     extend: {

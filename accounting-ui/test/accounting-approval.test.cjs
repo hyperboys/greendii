@@ -100,14 +100,14 @@ test("Accounting history preserves prior approved actors, identifies cycles and 
   assert.equal(invoicePrint.includes("AccountingApprovalHistory"), false);
 });
 
-test("Typed approval client uses revisioned settings and all eleven business action routes", async () => {
+test("Typed approval client uses revisioned settings and Accounting business action routes", async () => {
   requests.length = 0;
   await approval.AccountingApprovalApi.saveConfiguration({ docType: "po", enabled: false, steps: [{ kind: "role", targetId: "r" }], revision: 3 });
   assert.equal(requests[0][0], "/api/accounting-approvals/configuration/po");
   assert.equal(JSON.parse(requests[0][1].body).revision, 3);
   await approval.AccountingApprovalApi.detail("po", "doc id");
   assert.equal(requests[1][0], "/api/accounting-approvals/po/doc%20id");
-  const routes = { po: "ap/purchase-orders", gr: "ap/goods-receipts", ps: "ap/contractor-payments", pv: "ap/payment-vouchers",
+  const routes = { po: "ap/purchase-orders", gr: "ap/goods-receipts", pv: "ap/payment-vouchers",
     is: "inventory/issues", sr: "inventory/returns", opening: "inventory/opening-balances",
     invoice: "ar/invoices", bi: "ar/billing-notes", rv: "ar/receipt-vouchers", cn: "ar/credit-notes" };
   for (const [type, route] of Object.entries(routes)) {
@@ -124,7 +124,7 @@ test("Typed approval client uses revisioned settings and all eleven business act
   assert.equal(requests.at(-1)[0], "/api/accounting-approvals/pending?page=2&pageSize=25");
 });
 
-test("Admin chain editor selects from all eleven document menus and edits one sequential chain at a time", () => {
+test("Accounting chain editor excludes Sale PS and edits one sequential chain at a time", () => {
   const roles = [{ id: "r", name: "AP Reviewer", permissions: ["ap.view", "ap.approve"] },
     { id: "v", name: "Viewer only", permissions: ["ap.view"] }];
   const users = [{ id: "eligible", username: "eligible", fullName: "Eligible Actor", role: "sales", active: true, accountingAssignment: { roleId: "r" } },
@@ -141,6 +141,7 @@ test("Admin chain editor selects from all eleven document menus and edits one se
   }).default;
   const html = renderToStaticMarkup(React.createElement(Page));
   for (const type of approval.approvalDocumentTypes) assert.ok(html.includes(`value="${type}"`));
+  assert.ok(!html.includes('value="ps"'));
   assert.ok(html.includes("รับสินค้า / ตรวจรับบริการ (GR)"));
   assert.ok(html.includes("value=\"po\""));
   assert.ok(html.includes("ใบสั่งซื้อ (PO) · revision"));
@@ -173,7 +174,7 @@ test("AR correction eligibility requires an explicitly returned cycle and all do
   }
   assert.equal(approval.isEditableArDocument({ status: "draft", lifecycleVersion: 0 }), false);
   const components = { po: "purchase-orders", gr: "goods-receipts", is: "stock-issues", sr: "stock-returns",
-    ps: "contractor-payments", pv: "payment-vouchers", opening: "stock-opening-balances", invoice: "invoices",
+    pv: "payment-vouchers", opening: "stock-opening-balances", invoice: "invoices",
     bi: "billing-notes", rv: "receipt-vouchers", cn: "credit-notes" };
   for (const [type, name] of Object.entries(components)) {
     const source = fs.readFileSync(path.join(__dirname, "..", "src", "components", `${name}.tsx`), "utf8");

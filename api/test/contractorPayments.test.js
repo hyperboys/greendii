@@ -45,7 +45,7 @@ test('PS actual HTTP lifecycle, permissions, cumulative locking, rollback, PV gu
   const server = fixture.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => { server.closeAllConnections(); server.close(); });
-  const url = `http://127.0.0.1:${server.address().port}/api/ap`;
+  const url = `http://127.0.0.1:${server.address().port}/api`;
   async function call(path, { user = 'maker', method = 'GET', body, status = 200 } = {}) {
     const response = await fetch(`${url}${path}`, { method, headers: { 'Content-Type': 'application/json',
       ...(user ? { Authorization: `Bearer ${fixture.token(user)}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -60,9 +60,79 @@ test('PS actual HTTP lifecycle, permissions, cumulative locking, rollback, PV gu
   const action = (doc, name, options = {}) => call(`${base}/${doc.id}/${name}`, {
     method: 'POST', body: { updatedAt: doc.updatedAt, reason: 'Test reason' }, ...options,
   });
-  await t.test('view-only and approver-only permissions do not require ap.create for approval actions', async () => {
+
+  await t.test('Sale PS config is revisioned and only the final approval releases the document to Accounting PV', async t => {
+    process.env.JWT_SECRET = 'sale-ps-flow-test';
+    const f = createContractorPaymentApp({ psStages: null });
+    f.state().accountingApprovalConfig.push({ docType: 'ps', enabled: false, revision: 1, steps: [] });
+    const server = f.app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    async function call(path, { user = 'maker', method = 'GET', body, status = 200 } = {}) {
+      const response = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json',
+        Authorization: `Bearer ${f.token(user)}` }, body: body && JSON.stringify(body) });
+      const data = await response.json();
+      assert.equal(response.status, status, JSON.stringify(data));
+      return data;
+    }
+    const root = '/contractor-payments', config = `${root}/approval-config`, pvRoot = '/ap/payment-vouchers';
+    const newPs = round => call(root, { method: 'POST', status: 201, body: { requestKey: randomUUID(),
+      docDate: '2026-10-26', poId: 'po', paymentRound: round, items: [{ desc: 'Installment', amount: 100 }] } });
+    const act = (doc, action, user, status = 200) => call(`${root}/${doc.id}/${action}`, {
+      method: 'POST', user, status, body: { updatedAt: doc.updatedAt, reason: 'Reviewed scope' },
+    });
+    const old = await newPs(1);
+    f.state().contractorPaymentRequest.find(row => row.id === old.id).status = 'pending';
+    assert.equal((await act(old, 'approve', 'approver')).status, 'approved', 'Existing single-step PS still works');
+    let doc = await newPs(2);
+    assert.deepEqual(await call(config, { user: 'admin' }), { stages: [], revision: 0 });
+    await call(config, { status: 403 });
+    assert.match((await act(doc, 'submit', 'maker', 409)).message, /ตั้งสายอนุมัติ PS/);
+    const stages = [['project_mgr', 'admin_mgr'], ['director']];
+    const save = (user, body, status = 200) => call(config, { method: 'PUT', user, body, status });
+    await save('maker', { stages, revision: 0 }, 403);
+    await save('admin', { stages: [['sales']], revision: 0 }, 400);
+    await save('admin', { stages: [['project_mgr'], ['project_mgr']], revision: 0 }, 400);
+    assert.deepEqual(await save('admin', { stages, revision: 0 }), { stages, revision: 1 });
+    await save('admin', { stages, revision: 0 }, 409);
+
+    doc = await act(doc, 'submit', 'maker');
+    assert.equal(doc.status, 'pending');
+    assert.equal((await call(`${root}/${doc.id}`, { user: 'alternative' })).canReview, true);
+    assert.equal((await call(`${root}/${doc.id}`, { user: 'final' })).canReview, false);
+    await act(doc, 'approve', 'maker', 403);
+    await act(doc, 'approve', 'final', 403);
+    await act(doc, 'approve', 'admin', 403);
+    await save('admin', { stages: [['director']], revision: 1 });
+    doc = await act(doc, 'return', 'alternative');
+    doc = await act(doc, 'submit', 'maker');
+    assert.equal(doc.accountingApproval.cycles.at(-1).configRevision, 1);
+    doc = await act(doc, 'approve', 'alternative');
+    assert.equal(doc.status, 'pending');
+    assert.equal(doc.approvalStep, 2);
+    assert.equal(doc.approvedById, undefined);
+    assert.equal((await call(`${pvRoot}/sources`)).some(source => source.id === doc.id), false);
+    const voucher = { requestKey: randomUUID(), pvDate: '2026-10-26', sourceDocId: doc.id, paymentMethod: 'cash' };
+    await call(pvRoot, { method: 'POST', body: voucher, status: 409 });
+    await act(doc, 'approve', 'alternative', 403);
+    doc = await act(doc, 'approve', 'final');
+    assert.equal(doc.status, 'approved');
+    assert.equal(doc.approvedById, 'final');
+    assert.deepEqual(doc.accountingApproval.cycles.at(-1).approvals.map(approval => approval.actorId), ['alternative', 'final']);
+    assert.ok((await call(`${pvRoot}/sources`)).some(source => source.id === doc.id));
+    assert.equal((await call(pvRoot, { method: 'POST', body: voucher, status: 201 })).sourceDocId, doc.id);
+    assert.equal(f.state().accountingNotification.some(row => row.docType === 'ps'), false);
+
+    const next = await act(await newPs(3), 'submit', 'maker');
+    assert.equal(next.accountingApproval.cycles[0].configRevision, 2);
+    assert.equal((await act(next, 'approve', 'final')).status, 'approved');
+  });
+  await t.test('Sale permissions are independent of Accounting permissions', async () => {
     await call(base, { user: null, status: 401 });
     await call(base, { user: 'viewer' });
+    await call(base, { user: 'no-accounting' });
+    await call(base, { user: 'payer', status: 403 });
     await call(base, { user: 'viewer', method: 'POST', body: input(1), status: 403 });
     await call(base, { user: 'approver', method: 'POST', body: input(1), status: 403 });
     await call(`${base}/sources?supplied=ignored`);
@@ -114,10 +184,10 @@ test('PS actual HTTP lifecycle, permissions, cumulative locking, rollback, PV gu
   });
   await t.test('PV cannot consume unapproved or mismatched PS, approved cancellation waits for PV', async () => {
     const pv = { pvDate: '2026-10-26', requestKey: randomUUID(), paymentMethod: 'transfer', sourceDocType: 'ps', sourceDocId: first.id, supplierId: 'supplier', amountBeforeTax: 3000, vat: 210, wht: 90, otherDeduction: 150, netPayment: 2970 };
-    await call('/payment-vouchers', { method: 'POST', body: { ...pv, sourceDocId: second.id }, status: 409 });
-    const created = await call('/payment-vouchers', { method: 'POST', body: { ...pv, netPayment: 1 }, status: 201 });
+    await call('/ap/payment-vouchers', { method: 'POST', body: { ...pv, sourceDocId: second.id }, status: 409 });
+    const created = await call('/ap/payment-vouchers', { method: 'POST', body: { ...pv, netPayment: 1 }, status: 201 });
     assert.equal(created.netPayment, 2970);
-    await call('/payment-vouchers', { method: 'POST', body: { ...pv, requestKey: randomUUID() }, status: 409 });
+    await call('/ap/payment-vouchers', { method: 'POST', body: { ...pv, requestKey: randomUUID() }, status: 409 });
     await action(first, 'cancel', { status: 409 });
     fixture.state().paymentVoucher[0].status = 'cancelled';
     first = await action(first, 'cancel');
@@ -164,7 +234,7 @@ test('PS actual HTTP lifecycle, permissions, cumulative locking, rollback, PV gu
     assert.equal(doc.status, 'approved');
   });
   await t.test('PO edits blocked by reserved PS; legacy cannot change or be silently recalculated', async () => {
-    await call('/purchase-orders/po', { method: 'PUT', body: { supplierId: 'supplier', items: [{ desc: 'Changed', qty: 1, unit: 'Pcs', unitPrice: 1 }] }, status: 409 });
+    await call('/ap/purchase-orders/po', { method: 'PUT', body: { supplierId: 'supplier', items: [{ desc: 'Changed', qty: 1, unit: 'Pcs', unitPrice: 1 }] }, status: 409 });
     fixture.state().contractorPaymentRequest.push({ id: 'legacy', lifecycleVersion: 0, psNo: 'OLD', poId: 'po', paymentRound: 50, status: 'draft', items: [], updatedAt: new Date() });
     await call(`${base}/legacy`, { user: 'viewer' });
     await call(`${base}/legacy/cancel`, { method: 'POST', body: { reason: 'No', updatedAt: new Date().toISOString() }, status: 409 });

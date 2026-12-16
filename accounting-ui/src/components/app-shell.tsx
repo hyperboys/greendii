@@ -195,7 +195,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         : pathname === "/ar/billing-notes" || pathname.startsWith("/ar/billing-notes/") ? "billingNotes"
                         : pathname === "/ar/credit-notes" || pathname.startsWith("/ar/credit-notes/") ? "creditNotes"
                         : pathname.startsWith("/ar/invoices/") ? "invoices"
-                        : pathname.startsWith("/ap/vouchers/ps/") ? "ps"
                         : pathname.startsWith("/ap/vouchers/pv/") ? "pv"
                         : pathname.startsWith("/ap/vouchers/cq/") ? "cq"
                         : pathname.startsWith("/ap/vouchers/gr/") ? "gr"

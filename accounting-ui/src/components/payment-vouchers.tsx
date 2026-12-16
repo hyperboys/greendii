@@ -4,6 +4,7 @@ import { AccountingApprovalPanel } from "@/components/accounting-approval-panel"
 import { AccountingApprovalApi, legacyApprovalControlVisible } from "@/lib/accounting-approval";
 
 import Link from "next/link";
+import { saleContractorPaymentHref } from "@/lib/accounting-sale-links";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AccountingSettingsApi, prefetchApiReads } from "@/lib/api";
@@ -138,12 +139,14 @@ export function PaymentVouchers({ mode = "list", recordId }: { mode?: "list" | "
   }
   const visibleActions = actions.filter(value => legacyApprovalControlVisible(value, chainManaged));
   const amounts = mode === "view" ? doc : source;
+  const salePsList = mode === "list" ? saleContractorPaymentHref() : null;
   return <div className="pv-page mx-auto max-w-[1480px]">
     {print.error && <p role="alert" className="pv-no-print rounded bg-red-50 p-3 text-red-700">{print.error}</p>}
     <header className="pv-no-print mb-5 flex flex-wrap justify-between gap-3"><div><p className="text-xs font-bold text-blue-600">Accounts Payable</p>
       <h1 className="text-2xl font-bold">{mode === "new" ? "สร้างใบสำคัญจ่าย" : mode === "edit" ? "แก้ไข PV" : doc?.pvNo || "ใบสำคัญจ่าย (PV)"}</h1>
       <p className="mt-1 text-sm text-gray-600">PS อนุมัติเต็มยอด 1 ต่อ 1 · อนุมัติแยกจากจ่ายจริง · ไม่ลง GL</p></div>
-      <nav className="flex flex-wrap gap-2"><Link className={button} href={mode === "list" ? "/ap/vouchers?tab=ps" : voucherList}>{mode === "list" ? "ใบเบิกจ่าย PS" : "กลับรายการ PV"}</Link>
+      <nav className="flex flex-wrap gap-2">{mode !== "list" && <Link className={button} href={voucherList}>กลับรายการ PV</Link>}
+        {salePsList && <a className={button} href={salePsList}>ใบเบิกจ่าย PS (Sale)</a>}
         {mode === "list" && permissions.create && <Link className={primary} href={`${base}/new`}>สร้าง PV</Link>}
         {mode === "view" && doc && editable && permissions.update && <Link className={button} href={`${base}/${doc.id}/edit`}>แก้ไข</Link>}
         {visibleActions.map(value => <button className={value === "cancel" ? `${button} text-red-700` : button} key={value} disabled={saving || loading} onClick={() => { setAction(value); setActionForm(newVoucherAction()); }}>{actionLabel(value, Boolean(doc?.paidAt))}</button>)}

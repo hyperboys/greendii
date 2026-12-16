@@ -29,6 +29,7 @@ const prisma = Object.fromEntries([
   'contractorPaymentRequest', 'paymentVoucher', 'chequePayment', 'stockIssue',
 ].map(name => [name, model(name)]));
 prisma.user = { ...model('user'), findUnique: async () => ({ id: 'admin', role: 'admin', active: true }) };
+prisma.settings = { findUnique: async () => null };
 prisma.accountingGlConfiguration = { findUnique: async () => null };
 prisma.stockOpeningControl = { findUnique: async () => null };
 prisma.supplierBill = { findUnique: async () => ({ supplierId: 'supplier' }) };

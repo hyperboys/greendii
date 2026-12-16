@@ -1,37 +1,41 @@
 "use client";
-import { ManualSubmitForm } from "@/components/manual-submit-form";
-import { AccountingApprovalPanel } from "@/components/accounting-approval-panel";
-import { AccountingApprovalApi, legacyApprovalControlVisible } from "@/lib/accounting-approval";
+import { ManualSubmitForm } from "@accounting/components/manual-submit-form";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AccountingSettingsApi, prefetchApiReads } from "@/lib/api";
-import { getStoredUser } from "@/lib/auth";
-import { canUseAccounting } from "@/lib/accounting-access";
-import { useAccountingAccess } from "@/components/accounting-access-provider";
-import { DateInput } from "@/components/date-input";
-import { SearchableSelect } from "@/components/searchable-select";
-import { formatAccountingDate, formatAccountingDateTime } from "@/lib/accounting-date";
-import { ContractorPaymentInformation } from "@/components/ap-document-information";
-import { useAccountingDocumentPrint } from "@/components/use-accounting-document-print";
+import { SettingsAPI } from "@/lib/api";
+import { contractorPaymentsApi as api } from "@/lib/contractor-payments";
+import { useAuthStore } from "@/store/auth";
+import { useSettingsStore } from "@/store/settings";
+import { DateInput } from "@accounting/components/date-input";
+import { SearchableSelect } from "@accounting/components/searchable-select";
+import { formatAccountingDate, formatAccountingDateTime } from "@accounting/lib/accounting-date";
+import { ContractorPaymentInformation } from "@accounting/components/ap-document-information";
+import { useAccountingDocumentPrint } from "@accounting/components/use-accounting-document-print";
+import { latestApprovalCycle } from "@accounting/lib/accounting-approval";
 import {
-  ContractorPaymentsApi as api, paymentBase as base, paymentList, paymentStatuses, paymentActions,
+  paymentStatuses, paymentActions,
   newPayment, newPaymentLine, paymentForm, paymentPreview,
   type ContractorPayment, type PaymentInput, type PaymentLine, type PaymentSource, type PaymentAction,
-} from "@/lib/contractor-payment";
+} from "@accounting/lib/contractor-payment";
 
 const control = "w-full min-w-0 rounded-md border bg-white px-3 py-2";
 const button = "inline-flex items-center justify-center rounded-md border bg-white px-4 py-2 text-sm font-semibold disabled:opacity-40";
 const primary = `${button} !bg-blue-600 text-white`;
 const money = (value: number | string) => Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const message = (error: unknown) => error instanceof Error ? error.message : "ไม่สามารถดำเนินการได้";
+const message = (error: unknown) => typeof error === "string" ? error : error instanceof Error ? error.message : "ไม่สามารถดำเนินการได้";
+const base = "/contractor-payments";
 
 export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" | "new" | "view" | "edit"; recordId?: string }) {
   const router = useRouter();
-  const access = useAccountingAccess();
-  const canCreate = canUseAccounting(access, "ap", "create"), canEdit = canUseAccounting(access, "ap", "update");
-  const canApprove = canUseAccounting(access, "ap", "approve"), canCancel = canUseAccounting(access, "ap", "cancel");
+  const user = useAuthStore(state => state.user);
+  const permissions = useSettingsStore(state => state.rolePermissionsConfig);
+  const hasPerm = useSettingsStore(state => state.hasPerm);
+  const role = user?.role || "";
+  const canView = hasPerm("ps_view", role);
+  const canCreate = canView && hasPerm("ps_create", role), canEdit = canView && hasPerm("ps_update", role);
+  const canCancel = canView && hasPerm("ps_cancel", role);
   const [doc, setDoc] = useState<ContractorPayment | null>(null);
   const [form, setForm] = useState<PaymentInput>(newPayment);
   const [rows, setRows] = useState<ContractorPayment[]>([]);
@@ -43,7 +47,6 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
   const [loading, setLoading] = useState(true), [loadError, setLoadError] = useState(""), [error, setError] = useState("");
   const [saving, setSaving] = useState(false), [reload, setReload] = useState(0);
   const [action, setAction] = useState<PaymentAction | null>(null), [reason, setReason] = useState("");
-  const [chainManaged, setChainManaged] = useState(false);
   const print = useAccountingDocumentPrint(doc);
   const busy = useRef(false), requestKey = useRef("");
   const isForm = mode === "new" || mode === "edit";
@@ -52,7 +55,7 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
   const totals = paymentPreview(form, source?.vatConfig || doc?.vatConfig || "NO_VAT");
   const printable = mode === "view" && doc?.lifecycleVersion === 1 && !loading && !loadError;
   useEffect(() => {
-    if (isForm && !allowedForm) return;
+    if (!canView || (isForm && !allowedForm)) return;
     let current = true;
     setLoading(true); setLoadError(""); setError(""); setAction(null);
     async function load() {
@@ -60,7 +63,6 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
         const result = await api.list(query);
         if (current) { setRows(result.data); setTotal(result.total); setPages(result.totalPages); }
       } else if (recordId) {
-        if (mode === "view") prefetchApiReads(() => AccountingApprovalApi.detail("ps", recordId));
         const result = await api.get(recordId);
         if (!current) return;
         setDoc(result);
@@ -72,7 +74,7 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
     }
     load().catch(error => { if (current) setLoadError(message(error)); }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [mode, recordId, query, reload, isForm, allowedForm]);
+  }, [mode, recordId, query, reload, canView, isForm, allowedForm]);
   useEffect(() => {
     if (!isForm || !allowedForm || mode !== "new") return;
     let current = true;
@@ -104,7 +106,6 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
     busy.current = true; setSaving(true); setError("");
     try {
       const result = mode === "edit" && recordId ? await api.update(recordId, form) : await api.create({ ...form, requestKey: requestKey.current });
-      prefetchApiReads(() => api.get(result.id), () => AccountingApprovalApi.detail("ps", result.id));
       router.push(`${base}/${result.id}`);
     } catch (error) { setError(message(error)); }
     finally { busy.current = false; setSaving(false); }
@@ -119,31 +120,31 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
     } catch (error) { setError(message(error)); }
     finally { busy.current = false; setSaving(false); }
   }
+  if (!canView) return <p role="alert">ไม่มีสิทธิ์ดู PS</p>;
   if (isForm && !allowedForm) return <p role="alert">ไม่มีสิทธิ์สร้างหรือแก้ไข PS</p>;
-  const ownDocument = doc?.createdById === getStoredUser()?.id;
+  const ownDocument = doc?.createdById === user?.id;
+  const cycle = doc ? latestApprovalCycle(doc) : null;
   const actions: PaymentAction[] = [];
   if (mode === "view" && doc?.lifecycleVersion === 1) {
     if (editable && canCreate) actions.push("submit");
-    if (doc.status === "pending" && canApprove) {
-      if (!ownDocument) actions.push("approve");
-      actions.push("return", "reject");
-    }
+    if (doc.canReview) actions.push("approve", "return", "reject");
     if (["draft", "returned", "pending", "approved"].includes(doc.status) && canCancel) actions.push("cancel");
   }
-  const visibleActions = actions.filter(value => legacyApprovalControlVisible(value, chainManaged));
-  return <div className="ps-page mx-auto max-w-370">
+  return <div className="ps-page mx-auto">
     {print.error && <p role="alert" className="ps-no-print rounded bg-red-50 p-3 text-red-700">{print.error}</p>}
     <header className="ps-no-print mb-5 flex flex-wrap justify-between gap-3">
-      <div><p className="text-xs font-bold text-blue-600">Accounts Payable</p><h1 className="text-2xl font-bold">{mode === "new" ? "สร้างใบเบิกจ่ายผู้รับเหมา" : mode === "edit" ? "แก้ไข PS" : doc?.psNo || "ใบเบิกจ่ายผู้รับเหมา (PS)"}</h1>
+      <div><p className="text-xs font-bold text-blue-600">Sale</p><h1 className="text-2xl font-bold">{mode === "new" ? "สร้างใบเบิกจ่ายผู้รับเหมา" : mode === "edit" ? "แก้ไข PS" : doc?.psNo || "ใบเบิกจ่ายผู้รับเหมา (PS)"}</h1>
         <p className="mt-1 text-sm text-gray-600">เบิกเป็นงวดตาม PO · กันวงเงินเมื่อส่งอนุมัติ · ไม่ใช่หลักฐานจ่ายเงินจริง</p></div>
       <nav className="flex flex-wrap gap-2">
-        <Link className={button} href={mode === "list" ? "/ap/vouchers" : paymentList}>{mode === "list" ? "ใบสั่งซื้อ PO" : "กลับรายการ PS"}</Link>
+        {mode !== "list" && <Link className={button} href={base}>กลับรายการ PS</Link>}
         {mode === "list" && canCreate && <Link className={primary} href={`${base}/new`}>สร้าง PS</Link>}
         {mode === "view" && doc && editable && canEdit && <Link className={button} href={`${base}/${doc.id}/edit`}>แก้ไข</Link>}
-        {visibleActions.map(value => <button className={value === "cancel" ? `${button} text-red-700` : button} key={value} disabled={loading || saving} onClick={() => { setAction(value); setReason(""); }}>{paymentActions[value]}</button>)}
+        {actions.map(value => <button className={value === "cancel" ? `${button} text-red-700` : button} key={value} disabled={loading || saving} onClick={() => { setAction(value); setReason(""); }}>{paymentActions[value]}</button>)}
         {mode === "view" && doc?.lifecycleVersion === 1 && <button className={button} disabled={!printable || saving || print.printing} onClick={() => void print.requestPrint(async onReady => {
-          const [module, company] = await Promise.all([import("@/components/contractor-payment-document"), AccountingSettingsApi.get()]);
-          return <><module.ContractorPaymentPrintStyles allowed /><module.ContractorPaymentDocument document={doc} company={company} onReady={onReady} /></>;
+          const [module, company] = await Promise.all([import("@accounting/components/contractor-payment-document"),
+            SettingsAPI.get().catch(error => { throw new Error(message(error)); })]);
+          return <><module.ContractorPaymentPrintStyles allowed /><module.ContractorPaymentDocument document={doc}
+            company={{ companyName: company.companyName, address: company.address, tel: company.tel, taxId: company.taxId }} onReady={onReady} /></>;
         })}>{print.printing ? "กำลังเตรียมเอกสาร..." : "พิมพ์ PS"}</button>}
         {mode !== "list" && <button className={button} disabled={saving} onClick={() => setReload(value => value + 1)}>โหลดใหม่</button>}
       </nav>
@@ -195,18 +196,22 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
     </ManualSubmitForm>}
     {!loading && !loadError && mode === "edit" && !editable && <p role="alert">แก้ไขได้เฉพาะ PS ใหม่สถานะ Draft / ส่งกลับ</p>}
     {!loading && !loadError && mode === "view" && doc && <>
-      <div className="ps-no-print mb-4 empty:hidden"><AccountingApprovalPanel docType="ps" hideWhenEmpty document={doc} canSubmit={canCreate} onChanged={() => setReload(value => value + 1)} onModeChange={setChainManaged} /></div>
       <section className="ps-no-print mb-4 space-y-2 rounded border bg-white p-4"><p>สถานะ: <strong>{paymentStatuses[doc.status] || doc.status}</strong> · รอบ {doc.paymentRound}</p>
         <p>ยอดสะสม/คงเหลือบนเอกสารเป็นข้อมูล ณ บันทึกหรือส่ง/อนุมัติครั้งล่าสุด ไม่ใช่ยอดคงเหลือสด</p>
         {ownDocument && doc.status === "pending" && <p className="text-amber-800">ผู้สร้างไม่สามารถอนุมัติใบตัวเองได้ ต้องให้ผู้อนุมัติอีกคนดำเนินการ</p>}
         {doc.lifecycleVersion !== 1 && <p role="alert" className="text-amber-800">Legacy: อ่านอย่างเดียว ไม่เปลี่ยนยอด/อนุมัติ/ยกเลิกอัตโนมัติ ต้องตรวจข้อมูลก่อนย้ายระบบ</p>}
+        {cycle && <ol className="list-decimal space-y-1 pl-5 text-sm" aria-label="สายอนุมัติ PS">{cycle.steps.map((step, index) => {
+          const actor = cycle.approvals[index];
+          return <li key={index}>{step.label.split(" / ").map(roleKey => permissions.roles.find(item => item.key === roleKey)?.label || roleKey).join(" / ")}
+            {actor ? ` · ${actor.fullName} · ${formatAccountingDateTime(actor.approvedAt)}` : cycle.state === "pending" && index === cycle.approvals.length ? " · รออนุมัติ" : ""}</li>;
+        })}</ol>}
       </section>
       {action && <ManualSubmitForm onSubmit={execute} className="ps-no-print mb-4 space-y-3 rounded border border-amber-300 bg-amber-50 p-4">
         <h2 className="font-bold">ยืนยัน{paymentActions[action]} {doc.psNo}</h2>
         <label>เหตุผล {["return", "reject", "cancel"].includes(action) ? "*" : "(ถ้ามี)"}<textarea autoFocus maxLength={1000} required={["return", "reject", "cancel"].includes(action)} className={control} value={reason} onChange={event => setReason(event.target.value)} /></label>
         <div className="flex gap-3"><button className={primary} disabled={saving}>ยืนยัน{paymentActions[action]}</button><button type="button" className={button} disabled={saving} onClick={() => setAction(null)}>ปิด</button></div>
       </ManualSubmitForm>}
-      <ContractorPaymentInformation document={doc} />
+      <ContractorPaymentInformation document={doc} plainPo />
       <details className="ps-no-print my-5 rounded-xl border bg-white p-5"><summary className="mb-3 cursor-pointer font-bold">ประวัติเอกสาร ({doc.history?.length || 0})</summary>
         <ol className="space-y-2 text-sm">{doc.history?.map(row => <li key={row.id} className="border-b pb-2">{formatAccountingDateTime(row.createdAt)} · {row.performedBy?.fullName || "-"} · {paymentActions[row.action as PaymentAction] || row.action}{row.reason ? ` · ${row.reason}` : ""}</li>)}</ol>
       </details>

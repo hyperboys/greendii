@@ -78,7 +78,6 @@ body {
 #po-print-doc,
 #so-print-doc,
 #bi-print-doc,
-#iv-print-doc,
 #rv-print-doc,
 #cn-print-doc,
 #ps-print-doc,
@@ -89,6 +88,11 @@ body {
 .opening-print,
 .stock-card-print-only {
   font-family: var(--font-body) !important;
+}
+
+#iv-print-doc,
+.iv-description-preview {
+  font-family: "MS Sans Serif", "Microsoft Sans Serif", var(--font-body);
 }
 
 @media print {

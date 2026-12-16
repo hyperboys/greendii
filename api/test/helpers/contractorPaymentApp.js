@@ -1,7 +1,7 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
-function createContractorPaymentApp() {
+function createContractorPaymentApp({ psStages = [['project_mgr']] } = {}) {
   const supplier = { id: 'supplier', name: 'Test contractor', code: 'SUP001', taxId: '1234567890123', active: true };
   const po = { id: 'po', poNo: 'PO2610001', poDate: new Date('2026-10-01'), subTotal: 10000, discount: 0,
     vat: 700, netAmount: 10700, vatConfig: 'VAT7%', status: 'draft', supplierId: supplier.id, supplier,
@@ -9,7 +9,8 @@ function createContractorPaymentApp() {
   let state = { purchaseOrder: [po], goodsReceipt: [], accountProduct: [], warehouse: [], stockBalance: [], stockMovement: [],
     stockIssue: [], stockReturn: [], stockOpeningBalance: [], stockOpeningControl: [], stockTransfer: [], stockValuation: [], stockCostInitialization: [], workOrder: [],
     contractorPaymentRequest: [], paymentVoucher: [], chequePayment: [], attachment: [], auditLog: [], accountingNotification: [],
-    accountingApprovalConfig: [], accountingApprovalSignature: [], sequence: 0 };
+    accountingApprovalConfig: psStages ? [{ docType: 'sale-ps', enabled: true, steps: psStages, revision: 1 }] : [],
+    accountingApprovalSignature: [], sequence: 0 };
   let failAudit = false, failNotification = false, queue = Promise.resolve();
   const locks = [], storageOperations = [];
   const permissions = {
@@ -62,8 +63,10 @@ function createContractorPaymentApp() {
     }
     return row;
   };
-  const users = [...Object.keys(permissions), 'admin', 'no-accounting', 'inactive-accounting'].map(id => ({
-    id, username: id, fullName: id, role: id === 'admin' ? 'admin' : 'sales', active: id !== 'inactive-accounting',
+  const saleRoles = { admin: 'admin', maker: 'sale_mgr', approver: 'project_mgr', final: 'director',
+    viewer: 'sales', editor: 'procurement', payer: 'factory', canceller: 'admin_mgr', alternative: 'admin_mgr' };
+  const users = [...Object.keys(permissions), 'admin', 'no-accounting', 'inactive-accounting', 'final', 'alternative'].map(id => ({
+    id, username: id, fullName: id, role: saleRoles[id] || 'sales', active: id !== 'inactive-accounting',
     accountingAssignment: permissions[id] || id === 'inactive-accounting' || id === 'admin'
       ? { role: { permissions: permissions[id] || ['ap.view'] } } : null,
   }));
@@ -71,7 +74,10 @@ function createContractorPaymentApp() {
     .map(row => Object.fromEntries(Object.keys(select).map(key => [key, row[key]])));
   const prisma = {
     $queryRaw: async (strings, ...values) => { locks.push({ sql: strings.join('?'), values }); return []; },
-    user: { findUnique: async ({ where }) => ({ id: where.id, username: where.id, fullName: where.id, role: where.id === 'admin' ? 'admin' : 'sales', active: true }),
+    settings: { findUnique: async () => ({ rolePermissionsConfig: { permissions: [
+      { key: 'ps_create', roles: ['admin', 'sale_mgr'] }, { key: 'ps_update', roles: ['admin', 'sale_mgr', 'procurement'] },
+    ] } }) },
+    user: { findUnique: async ({ where }) => users.find(row => row.id === where.id) || null,
       findMany: async query => findUsers(query), findFirst: async query => findUsers(query)[0] || null },
     accountingUserRole: { findUnique: async ({ where }) => ({ role: { id: where.userId, name: where.userId, permissions: permissions[where.userId] || [] } }) },
     documentSequence: {
@@ -211,6 +217,7 @@ function createContractorPaymentApp() {
   });
   app.get('/api/settings', (_req, res) => res.json({ companyName: 'GreenDii Test Company', address: 'Company test address', taxId: '1234567890123' }));
   app.use('/api/ap', authenticate, requireAccountingResource('ap'), require('../../src/routes/ap'));
+  app.use('/api/contractor-payments', require('../../src/routes/contractor-payments'));
   app.use('/api/inventory', authenticate, requireAccountingResource('inventory'), require('../../src/routes/inventory'));
   require.cache[require.resolve('../../src/lib/r2')] = { loaded: true, exports: {
     isR2Enabled: true,

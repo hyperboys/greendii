@@ -107,11 +107,12 @@ test("Invoice places editable description in the full-width row and preserves sa
   assert.doesNotMatch(firstRow, /<textarea/);
   assert.match(detailRow, /<td colSpan="8"[^>]*><div class="grid min-w-0 gap-3 "><div><label[^>]*><span>รายละเอียด รายการ 1<\/span><textarea[^>]*required/);
   assert.match(detailRow, /ตัวอย่างบรรทัดเมื่อพิมพ์/);
+  assert.match(detailRow, /class="iv-description-preview\b/);
   assert.equal((html.match(/<textarea/g) || []).length, 1);
   assert.doesNotMatch(html, /รหัสสินค้าบนเอกสาร/);
   assert.match(html, /หมายเหตุรายการ 1/);
   const standard = renderToStaticMarkup(React.createElement(documentItems.DocumentItems, { ...props, descriptionInProductCell: false }));
-  assert.doesNotMatch(standard, /รหัสสินค้าบนเอกสาร|สินค้า \/ รหัสสินค้า/);
+  assert.doesNotMatch(standard, /รหัสสินค้าบนเอกสาร|สินค้า \/ รหัสสินค้า|iv-description-preview/);
   assert.match(standard, /<th[^>]*>สินค้า<\/th>/);
   assert.equal((standard.match(/<textarea/g) || []).length, 1);
   const editor = load(["components", "document-items.tsx"], {
@@ -309,7 +310,6 @@ test("Invoice overlay prints data only, omits preprinted labels/payment/signatur
   assert.match(html, /TAX ID: 123/);
   assert.match(html, /0　วัน/);
   assert.match(html, /class="iv-items"/);
-  assert.match(html, /text-\[13pt\]/);
   assert.match(html, /text-\[10pt\]/);
   assert.match(html, /TAX ID: 123/);
   assert.doesNotMatch(html, /<table|<img|<svg|RECEIPT|ผู้รับเงิน|Paid by|<h1|ใบเสร็จ/);
@@ -351,11 +351,11 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
   assert.match(html, /ห้าหมื่นแปดพันสามร้อยสิบห้าบาทถ้วน/);
   assert.doesNotMatch(html, /Reference Customer สำนักงานใหญ่|\(Lot\)|>0\.00<\/div>|1\/1|SO-HIDDEN/);
   const styles = invoicePrint.InvoicePrintStyles({ allowed: true }).props.children;
-  assert.match(html, /data-print-size="13" class="iv-value iv-single-line" style="left:27\.5mm;top:30mm;width:105mm;height:5\.5mm;font-size:13pt"/);
-  assert.match(html, /data-print-size="13" class="iv-value" style="left:27\.5mm;top:35\.5mm;width:105mm;height:12mm;font-size:13pt"/);
-  assert.match(html, /data-print-size="13" class="iv-value iv-single-line" style="left:53mm;top:24\.5mm;width:39mm;height:5\.5mm;font-size:13pt"/);
-  assert.match(html, /data-print-size="13" class="iv-value iv-single-line" style="left:93mm;top:24\.5mm;width:39\.5mm;height:5\.5mm;font-size:13pt"/);
-  assert.match(styles, /#iv-print-doc \{ font-size: 13pt; \}/);
+  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:27\.5mm;top:30mm;width:105mm;height:5\.5mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value" style="left:27\.5mm;top:35\.5mm;width:105mm;height:12mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:53mm;top:24\.5mm;width:39mm;height:5\.5mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:93mm;top:24\.5mm;width:39\.5mm;height:5\.5mm"/);
+  assert.match(styles, /#iv-print-doc \{ font-size: 10\.5pt; \}/);
   assert.match(styles, /\.iv-value\.iv-single-line \{ white-space: nowrap; \}/);
   assert.match(styles, /left: 8\.5mm; top: 68\.5mm; width: 185mm/);
   assert.match(styles, /grid-template-columns: 22mm 74\.5mm 7mm 11\.5mm 25mm 22mm 23mm/);
@@ -382,6 +382,7 @@ test("Invoice pagination reserves footer space and prints long descriptions, uni
   assert.equal((html.match(/1,234\.56/g) || []).length, 2, "one unit price and one amount, not repeated on continuation pages");
   assert.equal((html.match(/>Lot<\/div>/g) || []).length, 1);
   assert.equal((html.match(/>หักส่วนลด<\/div>/g) || []).length, 1);
+  assert.match(html, /class="iv-value text-center" style="left:152mm;top:193\.5mm;width:18\.5mm;height:5\.5mm">หักส่วนลด<\/div>/);
   assert.match(html, /style="left:170\.5mm;top:193\.5mm;width:23mm;height:5\.5mm">34\.56<\/div>/);
   assert.match(html, /style="left:37mm;top:201mm;width:110mm;height:6mm">\(หนึ่งพันสองร้อยบาทถ้วน\)<\/div>/);
   assert.doesNotMatch(html, /ส่วนลดท้ายเอกสาร 34\.56 บาท/);
@@ -389,15 +390,14 @@ test("Invoice pagination reserves footer space and prints long descriptions, uni
   assert.doesNotMatch(html, />7%<\/div>/);
 });
 
-test("Invoice fit starts at 13pt, fits long values and blocks overflow", async () => {
-  const field = (preferred, maximum) => ({
-    dataset: preferred ? { printSize: String(preferred) } : {},
+test("Invoice fit starts at 10.5pt, fits long values and blocks overflow", async () => {
+  const field = maximum => ({
     style: { fontSize: "" }, clientHeight: 20, clientWidth: 100,
     get scrollHeight() { return parseFloat(this.style.fontSize) > maximum ? 40 : 20; },
     scrollWidth: 100,
   });
   for (const overflow of [false, true]) {
-    const fields = [field(13, 13), field(13, 10), field(null, 13), field(13, overflow ? 7 : 8)];
+    const fields = [field(13), field(10), field(overflow ? 7 : 8)];
     let effect, fitError;
     const ready = [];
     const { InvoiceDocument } = load(["components", "invoice-document.tsx"], {
@@ -410,7 +410,7 @@ test("Invoice fit starts at 13pt, fits long values and blocks overflow", async (
     InvoiceDocument({ document: { ...invoices.newInvoice(), netAmount: 0 }, onReady: value => ready.push(value) });
     effect();
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(fields.map(item => item.style.fontSize), ["13pt", "10pt", "13pt", "8pt"]);
+    assert.deepEqual(fields.map(item => item.style.fontSize), ["10.5pt", "10pt", "8pt"]);
     assert.equal(fitError, overflow);
     assert.deepEqual(ready, [false, !overflow]);
   }

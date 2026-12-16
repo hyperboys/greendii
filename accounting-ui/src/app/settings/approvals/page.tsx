@@ -10,7 +10,7 @@ const moduleFor = (type: ApprovalDocumentType) => ["invoice", "bi", "rv", "cn"].
 
 const documentLabels: Record<ApprovalDocumentType, string> = {
   po: "ใบสั่งซื้อ (PO)", gr: "รับสินค้า / ตรวจรับบริการ (GR)", is: "เบิกสินค้า (IS)", sr: "คืนสินค้า (SR)",
-  ps: "เบิกจ่ายผู้รับเหมา (PS)", pv: "ใบสำคัญจ่าย (PV)", opening: "ยอดยกมาคลัง (OB)",
+  pv: "ใบสำคัญจ่าย (PV)", opening: "ยอดยกมาคลัง (OB)",
   invoice: "ใบแจ้งหนี้ / ใบกำกับภาษี", bi: "ใบวางบิล (BI)", rv: "ใบสำคัญรับ (RV)", cn: "ใบลดหนี้ (CN)",
 };
 
@@ -58,7 +58,7 @@ export default function AccountingApprovalSettings() {
     </div>
     <AccountingSettingsTabs active="approvals" />
     {!ready && <p role="status" className="rounded bg-amber-50 p-3 text-amber-900">
-      ยังไม่เปิดใช้งานสายอนุมัติจริง: ขณะนี้บันทึกการตั้งค่าเตรียมไว้ได้ แต่ยังเปิดใช้งานไม่ได้จนกว่าจะตรวจครบทั้ง 11 ประเภทเอกสารและการจองยอด AR
+      ยังไม่เปิดใช้งานสายอนุมัติจริง: ขณะนี้บันทึกการตั้งค่าเตรียมไว้ได้ แต่ยังเปิดใช้งานไม่ได้จนกว่าจะตรวจเอกสาร Accounting ที่รองรับและการจองยอด AR
     </p>}
     {error && <p role="alert" className="text-red-700">{error}</p>}{message && <p role="status" className="text-green-800">{message}</p>}
     {!configs.length && !error && <p>กำลังโหลด...</p>}

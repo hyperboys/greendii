@@ -1,4 +1,4 @@
-import { InventoryApi } from "@/lib/api";
+import { InventoryApi } from "./api";
 import { csvCell } from "@/lib/master-data";
 import { formatAccountingDateTime } from "@/lib/accounting-date";
 

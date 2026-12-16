@@ -1,6 +1,6 @@
 import { apiFetch } from "./api";
 
-export const approvalDocumentTypes = ["po", "gr", "is", "sr", "ps", "pv", "opening", "invoice", "bi", "rv", "cn"] as const;
+export const approvalDocumentTypes = ["po", "gr", "is", "sr", "pv", "opening", "invoice", "bi", "rv", "cn"] as const;
 export type ApprovalDocumentType = typeof approvalDocumentTypes[number];
 export type ApprovalTarget = { kind: "role" | "user"; targetId: string };
 export type ApprovalActor = {
@@ -26,7 +26,7 @@ export type ApprovalDetail = {
   accountingApproval: ApprovalSnapshot | null; canApprove: boolean; chainEnabled?: boolean; status: string; updatedAt: string; docNo: string; documentHref: string;
 };
 const ACTION_PATHS: Record<ApprovalDocumentType, string> = {
-  po: "/api/ap/purchase-orders", gr: "/api/ap/goods-receipts", ps: "/api/ap/contractor-payments", pv: "/api/ap/payment-vouchers",
+  po: "/api/ap/purchase-orders", gr: "/api/ap/goods-receipts", pv: "/api/ap/payment-vouchers",
   is: "/api/inventory/issues", sr: "/api/inventory/returns", opening: "/api/inventory/opening-balances",
   invoice: "/api/ar/invoices", bi: "/api/ar/billing-notes", rv: "/api/ar/receipt-vouchers", cn: "/api/ar/credit-notes",
 };

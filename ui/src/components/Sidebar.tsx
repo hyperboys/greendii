@@ -50,6 +50,7 @@ const NAV: NavItem[] = [
   { href: '/quotations', label: 'Quotation', menuKey: 'quotations', icon: FileText },
   { href: '/workorders', label: 'Work Order', menuKey: 'workorders', icon: Wrench },
   { href: '/commissions', label: 'Commission', menuKey: 'commissions', icon: BadgeDollarSign },
+  { href: '/contractor-payments', label: 'ใบเบิกจ่ายผู้รับเหมา (PS)', menuKey: 'contractor-payments', icon: BadgeDollarSign },
   { href: '/workorders/email', label: 'Send email work orders', menuKey: 'workorder-email', roles: ['admin', 'sales', 'sale_mgr', 'admin_mgr', 'project_mgr', 'director'], icon: Mail },
   { href: '/handovers', label: 'Handover', menuKey: 'handovers', icon: Handshake },
   { href: '/pr', label: 'Purchase Request', menuKey: 'pr', icon: ShoppingCart },

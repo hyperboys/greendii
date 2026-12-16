@@ -28,6 +28,7 @@ test('GR routes list dispatch and strict new/view/edit URL shape', () => {
   assert.equal(Page({ params: { record: ['gr', 'edit'] } }).props.recordId, 'gr');
   for (const record of [['new', 'edit'], ['gr', 'delete'], ['gr', 'edit', 'extra']]) assert.throws(() => Page({ params: { record } }), /Not found/);
   const List = load(['app', 'ap', 'vouchers', 'page.tsx'], {
+    'next/navigation': {},
     '@/components/goods-receipts': { GoodsReceipts: Component }, '@/components/supplier-bills': { SupplierBills: () => null }, '@/components/purchase-orders': {}, '@/components/contractor-payments': {},
     '@/components/payment-vouchers': {}, '@/components/cheque-payments': {},
   }).default;

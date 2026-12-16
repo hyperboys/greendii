@@ -7,8 +7,9 @@ const { createContractorPaymentApp } = require('./helpers/contractorPaymentApp')
 
 function actors(tx) {
   const permissions = ['ap.view', 'ap.approve', 'inventory.view', 'inventory.approve', 'ar.view', 'ar.approve'];
+  const roles = { admin: 'admin', maker: 'sale_mgr', approver: 'project_mgr', final: 'director' };
   const users = Object.fromEntries(['maker', 'approver', 'other', 'final', 'admin', 'inactive', 'viewer'].map(id => [id, {
-    id, fullName: `${id} name`, role: id === 'admin' ? 'admin' : 'sales', active: id !== 'inactive',
+    id, fullName: `${id} name`, role: roles[id] || 'sales', active: id !== 'inactive',
     signatureText: `${id} signature`, signatureUrl: null,
     accountingAssignment: { roleId: id === 'final' ? 'final-role' : 'review',
       role: { permissions: id === 'viewer' ? ['ap.view', 'ar.view', 'inventory.view'] : id === 'maker'
@@ -65,7 +66,7 @@ for (const docType of ['gr', 'is', 'sr', 'ps', 'pv', 'opening']) {
       warehouseId: 'main', warehouseSnapshot: { code: 'MAIN', name: 'Main' }, workOrderId: null, requester: 'Requester', receiver: 'Receiver',
       items: [{ id: 'issue-line', seq: 0, productId: 'mat', requestedQty: 5, issuedQty: 5, cancelledQty: 0, productSnapshot: product }] });
     const roots = { gr: '/api/ap/goods-receipts', is: '/api/inventory/issues', sr: '/api/inventory/returns',
-      ps: '/api/ap/contractor-payments', pv: '/api/ap/payment-vouchers', opening: '/api/inventory/opening-balances' };
+      ps: '/api/contractor-payments', pv: '/api/ap/payment-vouchers', opening: '/api/inventory/opening-balances' };
     const root = roots[docType];
     const server = f.app.listen(0, '127.0.0.1'); await once(server, 'listening');
     t.after(() => { server.closeAllConnections(); server.close(); });
@@ -97,6 +98,10 @@ for (const docType of ['gr', 'is', 'sr', 'ps', 'pv', 'opening']) {
     doc = await call(`${root}/${doc.id}/submit`, { method: 'POST', body: { updatedAt: doc.updatedAt } });
     const stored = state()[DOCUMENTS[docType].model].find(row => row.id === doc.id);
     stored.accountingApproval = snapshot();
+    if (docType === 'ps') {
+      assert.equal((await call(`${root}/${doc.id}`, { user: 'approver' })).canReview, true);
+      assert.equal((await call(`${root}/${doc.id}`, { user: 'final' })).canReview, false);
+    }
     const baselineBalance = structuredClone(state().stockBalance), baselineMoves = state().stockMovement.length;
     const first = await call(`${root}/${doc.id}/approve`, { method: 'POST', user: 'approver', body: { updatedAt: doc.updatedAt } });
     assert.equal(first.status, 'pending'); assert.equal(first.approvedAt == null, true);
@@ -304,7 +309,7 @@ test('Accounting retains immutable image references on profile signature clearin
 
 test('Accounting approval HTTP: admin configuration, invalid chains, revisions, atomic audit, eligible inbox and role/user PO progression', async t => {
   process.env.JWT_SECRET = 'isolated-accounting-approval-test';
-  const f = createContractorPaymentApp();
+  const f = createContractorPaymentApp({ psStages: null });
   const users = actors(f.prisma);
   users.approver.signatureUrl = 'https://signature.invalid/approved-original.png';
   // The existing fixture owns a serial, rollback-capable substitute transaction.
@@ -328,8 +333,12 @@ test('Accounting approval HTTP: admin configuration, invalid chains, revisions, 
   const config = '/api/accounting-approvals/configuration';
   await call(config, { user: null, status: 401 });
   await call(config, { user: 'approver', status: 403 });
-  assert.equal((await call(config)).configurations.length, 11);
+  const { configurations } = await call(config);
+  assert.equal(configurations.length, 10);
+  assert.ok(!configurations.some(entry => ['ps', 'sale-ps'].includes(entry.docType)));
   const body = { enabled: false, steps: [{ kind: 'role', targetId: 'review' }], revision: 0 };
+  await call(`${config}/ps`, { method: 'PUT', body, status: 404 });
+  await call('/api/accounting-approvals/ps/ps-1', { status: 404 });
   await call(`${config}/po`, { method: 'PUT', user: 'maker', body, status: 403 });
   await call(`${config}/po`, { method: 'PUT', body: { ...body, steps: [{ kind: 'user', targetId: 'inactive' }] }, status: 400 });
   await call(`${config}/po`, { method: 'PUT', body: { ...body, enabled: true }, status: 409 });

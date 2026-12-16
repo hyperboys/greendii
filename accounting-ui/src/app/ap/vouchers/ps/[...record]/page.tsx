@@ -1,10 +1,9 @@
-import { notFound } from "next/navigation";
-import { ContractorPayments } from "@/components/contractor-payments";
+import { notFound, redirect } from "next/navigation";
+import { saleContractorPaymentHref } from "@/lib/accounting-sale-links";
 
 export default function Page({ params }: { params: { record: string[] } }) {
-  const [id, action] = params.record;
-  if (params.record.length === 1 && id === "new") return <ContractorPayments mode="new" />;
-  if (id && id !== "new" && params.record.length === 1) return <ContractorPayments mode="view" recordId={id} />;
-  if (id && id !== "new" && params.record.length === 2 && action === "edit") return <ContractorPayments mode="edit" recordId={id} />;
-  notFound();
+  const [id, action, extra] = params.record;
+  if (!id || extra || (action && (action !== "edit" || id === "new"))) notFound();
+  const url = saleContractorPaymentHref(id);
+  redirect(url ? `${url}${action ? "/edit" : ""}` : "/ap/vouchers?tab=ps");
 }

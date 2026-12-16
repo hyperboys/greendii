@@ -5,7 +5,7 @@ const DOCUMENTS = Object.freeze({
   gr: { module: 'ap', model: 'goodsReceipt', number: 'grNo', href: '/ap/vouchers/gr' },
   is: { module: 'inventory', model: 'stockIssue', number: 'issueNo', href: '/inventory/issues' },
   sr: { module: 'inventory', model: 'stockReturn', number: 'returnNo', href: '/inventory/returns' },
-  ps: { module: 'ap', model: 'contractorPaymentRequest', number: 'psNo', href: '/ap/vouchers/ps' },
+  ps: { module: 'ap', model: 'contractorPaymentRequest', number: 'psNo', href: '/contractor-payments' },
   pv: { module: 'ap', model: 'paymentVoucher', number: 'pvNo', href: '/ap/vouchers/pv' },
   opening: { module: 'inventory', model: 'stockOpeningBalance', number: 'openingNo', href: '/inventory/opening-balances' },
   invoice: { module: 'ar', model: 'invoice', number: 'ivNo', href: '/ar/invoices' },
@@ -91,7 +91,7 @@ function currentCycle(document) {
 async function eligibleForCycle(tx, docType, document, actorId) {
   const cycle = currentCycle(document);
   const creatorId = document.createdById || document.salesId;
-  if (!cycle || cycle.state !== 'pending' || document.status !== 'pending' ||
+  if (!cycle || cycle.scope === 'sale-ps' || cycle.state !== 'pending' || document.status !== 'pending' ||
     !creatorId || actorId === creatorId) return false;
   const step = cycle.steps[cycle.approvals.length];
   const access = await actorAccess(tx, actorId, documentType(docType).module);
@@ -152,7 +152,7 @@ async function planApproval(tx, docType, document, action, actorId, reason = nul
         submittedAt: new Date().toISOString(), submittedById: actorId });
       return { changes: { accountingApproval: history, updatedAt: revisionDate() }, finalApproval: false, managed: false };
     }
-    if (!rolloutReady) invalid('ยังไม่เปิด rollout: ต้องตรวจครบทั้ง 11 ประเภทและการจองยอด AR ก่อน', 409);
+    if (!rolloutReady) invalid('ยังไม่เปิด rollout: ต้องตรวจเอกสาร Accounting ที่รองรับและการจองยอด AR ก่อน', 409);
     const snapshot = await submissionSnapshot(tx, docType, document, config, actorId);
     return { managed: true, finalApproval: false, changes: { accountingApproval: snapshot, approvalStep: 1, updatedAt: revisionDate() } };
   }
@@ -193,7 +193,7 @@ async function validateConfiguration(tx, docType, body, { rolloutReady = ROLLOUT
   if (!body || typeof body.enabled !== 'boolean') invalid('enabled ต้องเป็น boolean');
   const steps = normalizeSteps(body.steps, body.enabled);
   await validateTargets(tx, docType, steps);
-  if (body.enabled && !rolloutReady) invalid('ยังไม่เปิด rollout: ต้องตรวจครบทั้ง 11 ประเภทและการจองยอด AR ก่อน', 409);
+  if (body.enabled && !rolloutReady) invalid('ยังไม่เปิด rollout: ต้องตรวจเอกสาร Accounting ที่รองรับและการจองยอด AR ก่อน', 409);
   return { enabled: body.enabled, steps };
 }
 

@@ -51,6 +51,9 @@ test("All typed document cards use saved snapshots, amounts, quantities and sour
     "@/lib/accounting-date": dates,
     "@/lib/payment-voucher": load(path.join("..", "lib", "payment-voucher.ts"), { "./api": {} }),
     "@/lib/supplier-bill": load(path.join("..", "lib", "supplier-bill.ts")),
+    "@/lib/accounting-sale-links": load(path.join("..", "lib", "accounting-sale-links.ts"), {}, {
+      process: { env: { NEXT_PUBLIC_SALE_UI_URL: "https://sale.example.test/" } },
+    }),
   };
   const adapters = {
     ...load("ar-document-information.tsx", imports),
@@ -83,7 +86,7 @@ test("All typed document cards use saved snapshots, amounts, quantities and sour
     ReceiptInformation: ["BI-SAVED", "/ar/billing-notes/billing", "987.65"],
     CreditInformation: ["IV-SAVED", "987.65"],
     ContractorPaymentInformation: ["PO-SAVED", "/ap/vouchers/po", "987.65"],
-    PaymentVoucherInformation: ["PS-SAVED", "/ap/vouchers/ps/source", "987.65"],
+    PaymentVoucherInformation: ["PS-SAVED", "https://sale.example.test/contractor-payments/source", "987.65"],
     ChequePaymentInformation: ["PV-SAVED", "/ap/vouchers/pv/voucher", "987.65"],
     SupplierBillInformation: ["SB-SAVED", "987.65", "0.00"],
     GoodsReceiptInformation: ["PO-SAVED", "Saved item", "0.125"],
@@ -102,7 +105,8 @@ test("All typed document cards use saved snapshots, amounts, quantities and sour
 
 test("Document screens defer templates and settings to explicit print preparation", () => {
   const screens = ["delivery-orders", "invoices", "billing-notes", "receipt-vouchers", "credit-notes",
-    "contractor-payments", "payment-vouchers", "cheque-payments", "goods-receipts", "stock-issues", "stock-returns", "stock-opening-balances"];
+    path.join("..", "..", "..", "ui", "src", "components", "contractor-payments"),
+    "payment-vouchers", "cheque-payments", "goods-receipts", "stock-issues", "stock-returns", "stock-opening-balances"];
   for (const screen of screens) {
     const source = fs.readFileSync(path.join(__dirname, "..", "src", "components", `${screen}.tsx`), "utf8");
     const tree = ts.createSourceFile(screen, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

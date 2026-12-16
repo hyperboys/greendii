@@ -335,7 +335,6 @@ for (const action of ['submit', 'approve', 'return', 'reject', 'cancel']) {
 
 // ─── 2. CONTRACTOR PAYMENT REQUESTS (PS) ──────────────────────────────────────
 
-router.use('/contractor-payments', require('./contractor-payments'));
 
 // ─── 3. GOODS RECEIPTS (GR) ───────────────────────────────────────────────────
 

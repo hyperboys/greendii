@@ -129,18 +129,17 @@ Invoice prints data only on A4, with coordinates aligned to the supplied
 left and 24.5mm from the top; document details start at 153mm from the left.
 Customer branch is separate from the name, beside the tax ID. Item rows start
 at 68.5mm with separate code, description, quantity, unit, price, discount and
-amount columns. Zero line discounts are blank. Descriptions continue onto
-additional pages without repeating quantities or amounts; totals, VAT rate
+amount columns. Zero line discounts are blank. The invoice-level discount label
+is centered in the preprinted Discount column, with its value in Amount.
+Descriptions continue onto additional pages without repeating quantities or amounts; totals, VAT rate
 and Thai amount text appear only on the final page.
 
 Print at 100% scale with browser headers/footers disabled and no additional
 margins. No stationery background, borders, titles or signatures are added.
-Dates use Buddhist years, matching other printed documents. Installed Calibri/Thai
-fallback fonts, approval rules and saved amounts are unchanged.
-All Invoice print text is one point larger: normal text starts at 11 pt,
-SO/page references at 9 pt, and overflow fitting stops at 7 pt. Existing
-coordinates and pagination space are retained; text that still cannot fit
-blocks printing rather than being clipped.
+Dates use Buddhist years, matching other printed documents. Approval rules and
+saved amounts are unchanged. Normal print text starts at 10.5 pt, the page counter
+uses 10 pt, and overflow fitting stops at 8 pt. Existing coordinates and pagination
+space are retained; text that still cannot fit blocks printing rather than being clipped.
 
 ### Printed document fonts
 
@@ -148,11 +147,10 @@ Accounting uses the same local font assets as Sale: Cordia New regular/bold
 for document/report text, Century Gothic for the English font variable,
 Broadway for the display variable and Brush Script MT for approval signatures.
 These assets are served from `public/fonts` and do not depend on fonts installed on
-the user's computer. Invoice alone uses installed **Calibri**, with **Tahoma**
-as the Thai/missing-Calibri fallback and the app's Noto Sans Thai as the next fallback,
-instead of mixing Century Gothic English with Cordia New Thai. Calibri/Tahoma
-are not bundled; appearance can vary with the installed fonts.
-Document previews and printed output share the same font;
+the user's computer. Invoice alone prefers **MS Sans Serif** in the print preview,
+printed output and line description preview. If the browser cannot use it, it tries
+**Microsoft Sans Serif**, then the shared Accounting document font stack. Neither
+Windows font is bundled, so the actual font can vary by device and browser.
 the normal Accounting screen UI retains Public Sans/Noto Sans Thai.
 Other document font sizes and all page dimensions are unchanged; Invoice coordinates follow the
 reference described above. Recalibrate on the actual printer at 100% scale after changing fonts;
@@ -174,18 +172,18 @@ periods or accounting period closing.
 ### Accounting multistep approval staging (not enabled)
 
 `/settings/approvals` lets **admin only** prepare disabled ordered role/user
-chains for PO, GR, IS, SR, PS, PV, opening balances, Invoice, BI, RV and CN.
+chains for PO, GR, IS, SR, PV, opening balances, Invoice, BI, RV and CN.
+Contractor payments (PS) have their own approval flow in Sale.
 Roles reference Accounting role IDs, not Sale role names. New `ar.approve`
 permission is additive; it does not change legacy AR `ar.create` confirmation.
 
 **The feature remains staged and cannot be enabled before real-database UAT.** A server-side
 `ROLLOUT_READY = false` guard rejects enabling with HTTP 409, and rejects a new
 submit if someone manually enables a configuration in the database. No
-environment flag bypass exists. This is not a production-ready eleven-type
-approval rollout.
+environment flag bypass exists.
 
 Implemented staging: revisioned/audited configuration, shared cycle/actor
-snapshot engine, all eleven document approval adapters with
+snapshot engine, Accounting document approval adapters with
 final-only posting, and eligible inbox/review pages at `/approvals`. Existing
 document details now link to the current eligible review step and show cycle
 history. Original detail controls are chain-aware and original print layouts
@@ -793,10 +791,16 @@ evidence-storage and physical-printer UAT remain required.
 
 ### Contractor payment requests (PS)
 
-Open AP > PS (`/ap/vouchers?tab=ps`). New/view/edit are separate pages under
-`/ap/vouchers/ps/`. The register supports PS/PO/contractor search, status filtering
+Open **ใบเบิกจ่ายผู้รับเหมา (PS)** in **Sale** (`/contractor-payments`). The
+register supports PS/PO/contractor search, status filtering
 and 20-row server pagination. PO selection is searchable, dates use dd/mm/yyyy,
 and each request has multiple before-VAT amount lines, remarks and record history.
+
+Set `NEXT_PUBLIC_SALE_UI_URL` to the Sale origin **before building Accounting**
+(e.g. `https://sale.example.com`). Accounting's PV detail links back to the
+source PS in Sale, and old Accounting PS bookmarks redirect to Sale. Development
+defaults to `http://localhost:3000`; without a configured production URL, PV
+still shows the PS number and works, but cannot link across apps.
 
 The agreed interim scope permits noncancelled/nonrejected Draft POs. The supplier
 comes from PO, with a saved identity/address snapshot. VAT follows PO; user-entered
@@ -806,29 +810,39 @@ Draft does not reserve capacity. Submit reserves it; pending/approved requests
 consume capacity, and return/reject/cancel release it. Printed cumulative amounts
 are snapshots at save/submit/approval, not live balances or cash paid.
 
-Lifecycle: Draft/returned may be edited and submitted; pending may be approved,
-returned or rejected. Approval is one step, with no amount/type routing in this
-phase. `ap.view` reads, `ap.create` creates/submits, `ap.update` edits,
-`ap.approve` approves/returns/rejects and `ap.cancel` cancels. Admins must assign the
-new permissions to Accounting roles. The creator cannot approve their own request,
-including admin; use a different approver account. Return/reject/cancel require a
-reason. Approved records are immutable. PS uses a new `PSYYMMXXX-Rround` number
-per document at Draft creation; PO+round is unique even after rejection/cancellation.
+Configure `ps_view`, `ps_create` (create/submit), `ps_update`, `ps_approve`
+(approve/return/reject), and `ps_cancel` in Sale's Roles page. Sale's
+**Approval Flow → ใบเบิกจ่ายผู้รับเหมา (PS)** is independent of Commission
+and Accounting. Save at least one ordered step before submitting a PS. Each step
+allows one role or either of two roles; approvers must have both PS view and
+approval permissions. The creator cannot review their own request, and admin
+cannot bypass a stage. Existing submissions and resubmissions of returned Sale PS
+keep their snapshotted chain; changes apply to new submissions. Existing pending
+PS without a managed chain can finish in one step in Sale. A pending PS with an
+old Accounting chain keeps that chain; reviewers must also have Sale PS permissions.
+Return/reject/cancel require a reason. Approved records cannot be edited.
+PS uses a new `PSYYMMXXX-Rround` at Draft creation; PO+round is unique even
+after rejection/cancellation.
 
 PO edits are blocked while pending/approved PS exists. All PS mutations, round
 checks, reservations and audit writes share transactions and PO row locks, with
-revision checks and create request-key deduplication. PV creation now follows the
-approved full-PS lifecycle above; PS cancellation is blocked by any referencing
+revision checks and create request-key deduplication. Accounting PV can use the
+full PS only after the final approval; PS cancellation is blocked by any referencing
 PV except cancelled/rejected under the shared lock order. Payment/reversal does
 not independently release PS's PO reservation.
 
 PS prints on blank A4 paper, eight lines per page with totals on the final page,
-status markings and blank signature boxes. Overflow blocks printing and asks for
+status markings and saved approval signatures where available. Overflow blocks printing and asks for
 shorter text. No PS-specific reference PDF was supplied; this is the agreed plain
 paper layout, not a claim of matching an existing PS form. No cash, GL or Stock
-posting, retention release, email/inbox, multi-step approval or FX is included.
+posting, retention release, email/inbox or FX is included.
 
-**Rollout:** Review/backup and run
+**Rollout:** No PS data migration is needed for the move. Deploy API, Sale and
+Accounting together. Keep both UI directories in the Sale build checkout because
+the print/form helpers are shared. The existing `20261031160000_accounting_approval_snapshots`
+migration supplies the configuration table and snapshot fields required by Sale PS;
+it must already be applied. An old Accounting PS setting does not become a Sale
+PS setting. For initial database setup, review/backup and run
 [`accounting-contractor-payments.sql`](../api/scripts/sql/accounting-contractor-payments.sql)
 after the prior Accounting/master scripts. It adds fields/indexes without changing
 legacy amounts/status. Duplicate existing PO/round pairs abort the script for

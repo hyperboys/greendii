@@ -86,7 +86,7 @@ export function ContractorPaymentPrintStyles({ allowed }: { allowed: boolean }) 
     .ps-info p { height:6mm; overflow-wrap:anywhere; white-space:pre-wrap; }
     .ps-info .ps-address { height:18mm; }
     .ps-watermark { position:absolute; top:8mm; left:8mm; font-size:8pt; }
-    .accounting-shell table.ps-lines { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; font-size:9pt; }
+    #ps-print-doc table.ps-lines { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; font-size:9pt; }
     .ps-lines th,.ps-lines td { border:1px solid black; padding:1mm; }
     .ps-lines th { height:8mm; } .ps-lines td { height:12mm; } .ps-lines td:last-child { text-align:right; }
     .ps-lines td div { height:10mm; overflow-wrap:anywhere; white-space:pre-wrap; }
@@ -98,8 +98,10 @@ export function ContractorPaymentPrintStyles({ allowed }: { allowed: boolean }) 
     .ps-summary span { padding:1mm; } .ps-summary strong { height:6mm; text-align:right; padding:1mm; border-left:1px solid black; }
     .ps-summary small { font-size:8pt; } .ps-policy { height:8mm; padding-top:1mm; font-size:8pt; }
     .ps-signatures { display:grid; grid-template-columns:repeat(3,1fr); gap:2mm; height:23mm; }
-    .ps-signatures > div { border:1px solid black; border-radius:2mm; padding:2mm; text-align:center; min-width:0; font-size:9pt; }
-    .ps-signatures p { height:6mm; } .ps-signatures span { display:block; height:5mm; border-bottom:1px solid black; margin:0 5mm 1mm; }
+    .ps-signatures > div { border:1px solid black; border-radius:2mm; padding:2mm; text-align:center; min-width:0; min-height:0; font-size:9pt; }
+    .ps-signatures > div > p { height:6mm; }
+    .ps-signatures > div > span { display:block; height:5mm; border-bottom:1px solid black; margin:0 5mm 1mm; }
+    .ps-signatures .accounting-approval-signatures-compact { max-height:12mm; }
     @media print {
       @page { size:A4 portrait; margin:0; }
       html,body { width:210mm !important; min-width:0 !important; margin:0 !important; padding:0 !important; background:white !important; }

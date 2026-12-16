@@ -192,6 +192,13 @@ to the same master-data tab after viewing or saving.
 
 These pages use the existing Accounting master-data permissions and APIs.
 
+### Contractor installment payments
+
+Create and approve PS in Sale under **ใบเบิกจ่ายผู้รับเหมา (PS)**. Configure
+its own ordered chain in Sale's Approval Flow before submitting. Accounting
+continues to create PV from fully approved PS. See the [PS setup and rollout
+notes](./accounting-ui/README.md#contractor-payment-requests-ps).
+
 ### Accounting loading performance
 
 Accounting resource gates and nested API routers share a successful authentication

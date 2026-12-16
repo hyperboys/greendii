@@ -24,6 +24,7 @@ test('CQ strict full-page routes list dispatch and typed hydration', () => {
   for (const [record, mode] of [[['new'], 'new'], [['cq'], 'view'], [['cq', 'edit'], 'edit']]) assert.equal(Page({ params: { record } }).props.mode, mode);
   for (const record of [['new', 'edit'], ['cq', 'pay'], ['cq', 'edit', 'extra']]) assert.throws(() => Page({ params: { record } }), /Not found/);
   const List = load(['app', 'ap', 'vouchers', 'page.tsx'], {
+    'next/navigation': {},
     '@/components/cheque-payments': { ChequePayments: Component }, '@/components/payment-vouchers': {}, '@/components/contractor-payments': {}, '@/components/purchase-orders': {},
     '@/components/goods-receipts': {}, '@/components/supplier-bills': { SupplierBills: () => null },
   }).default;

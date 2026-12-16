@@ -25,6 +25,7 @@ const MENU_VIEW_PERMISSION: Record<string, string> = {
   'workorder-email': 'workorder_email_view',
   handovers: 'handovers_view',
   pr: 'pr_view',
+  'contractor-payments': 'ps_view',
   approvals: 'approvals_view',
   reports: 'view_reports',
   customers: 'customers_view',
@@ -82,6 +83,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   canViewMenuByPermission: (menuKey, userRole) => {
     const permKey = MENU_VIEW_PERMISSION[menuKey]
     if (!permKey) return true
+    if (menuKey === 'contractor-payments') return get().hasPerm(permKey, userRole)
     const { rolePermissionsConfig } = get()
     const perm = rolePermissionsConfig.permissions.find(p => p.key === permKey)
     // Backward compatibility: if permission is not configured yet, allow by menu access rules.

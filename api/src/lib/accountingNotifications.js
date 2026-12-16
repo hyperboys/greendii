@@ -1,6 +1,6 @@
 const TYPES = Object.freeze({
   purchase_order: 'po', goods_receipt: 'gr', stock_issue: 'is', stock_return: 'sr',
-  contractor_payment_request: 'ps', payment_voucher: 'pv', stock_opening_balance: 'opening',
+  payment_voucher: 'pv', stock_opening_balance: 'opening',
   invoice: 'invoice', billing_note: 'bi', receipt_voucher: 'rv', credit_note: 'cn',
 });
 const ACTION_LABELS = Object.freeze({

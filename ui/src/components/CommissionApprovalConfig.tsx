@@ -3,27 +3,40 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, GripVertical, Plus, Save, X } from 'lucide-react'
 import { CommissionsAPI } from '@/lib/api'
+import { contractorPaymentsApi } from '@/lib/contractor-payments'
 import { normalizeUserRole } from '@/lib/roleAliases'
 import { useAuthStore } from '@/store/auth'
 import { useSettingsStore } from '@/store/settings'
 import toast from 'react-hot-toast'
 
-export default function CommissionApprovalConfig() {
+export default function CommissionApprovalConfig({ contractorPayments = false }: { contractorPayments?: boolean }) {
   const { user } = useAuthStore()
   const { rolePermissionsConfig } = useSettingsStore()
   const [stages, setStages] = useState<string[][] | null>(null)
   const [saving, setSaving] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [revision, setRevision] = useState(0)
   const dragIndex = useRef<number | null>(null)
   const [dragOver, setDragOver] = useState<number | null>(null)
   const canEdit = ['admin', 'director', 'admin_mgr'].includes(normalizeUserRole(user?.role))
-  const availableRoles = rolePermissionsConfig.roles.filter(role =>
+  const hasPerm = useSettingsStore(state => state.hasPerm)
+  const label = contractorPayments ? 'ใบเบิกจ่ายผู้รับเหมา (PS)' : 'Commission'
+  const roles = contractorPayments
+    ? rolePermissionsConfig.roles.filter(role => hasPerm('ps_view', role.key) && hasPerm('ps_approve', role.key))
+    : rolePermissionsConfig.roles
+  const availableRoles = roles.filter(role =>
     !stages?.some(stage => stage.some(value => normalizeUserRole(value) === normalizeUserRole(role.key))))
 
   useEffect(() => {
-    CommissionsAPI.getApprovalConfig()
+    const request = contractorPayments ? contractorPaymentsApi.getApprovalConfig().then(config => {
+      setRevision(config.revision)
+      return config
+    }) : CommissionsAPI.getApprovalConfig()
+    request
       .then(config => setStages(config.stages))
-      .catch(() => toast.error('โหลดสายอนุมัติ Commission ไม่สำเร็จ'))
-  }, [])
+      .catch(() => toast.error(`โหลดสายอนุมัติ ${label} ไม่สำเร็จ`))
+      .finally(() => setLoading(false))
+  }, [contractorPayments, label])
 
   const changeRole = (stageIndex: number, roleIndex: number, value: string) => {
     setStages(current => current?.map((stage, i) =>
@@ -40,15 +53,18 @@ export default function CommissionApprovalConfig() {
     })
   }
   const save = async () => {
-    if (!stages || stages.some(stage => stage.some(role => !role))) {
+    if (!stages || stages.some(stage => stage.some(role => !role)) || (contractorPayments && !stages.length)) {
       toast.error('กรุณาเลือกบทบาทในทุกขั้น')
       return
     }
     setSaving(true)
     try {
-      const result = await CommissionsAPI.updateApprovalConfig(stages)
+      const result = contractorPayments ? await contractorPaymentsApi.updateApprovalConfig(stages, revision).then(config => {
+        setRevision(config.revision)
+        return config
+      }) : await CommissionsAPI.updateApprovalConfig(stages)
       setStages(result.stages)
-      toast.success('บันทึกสายอนุมัติ Commission สำเร็จ')
+      toast.success(`บันทึกสายอนุมัติ ${label} สำเร็จ`)
     } catch (error) {
       toast.error(String(error))
     } finally {
@@ -58,18 +74,19 @@ export default function CommissionApprovalConfig() {
 
   return (
     <div className="card p-5">
-      <h3 className="font-semibold text-gray-800 mb-4">Commission</h3>
+      <h3 className="font-semibold text-gray-800 mb-4">{label}</h3>
       <p className="text-xs text-gray-500 mb-4">
         ตั้งค่าและบันทึกแยกจากเอกสารอื่น ต้องมีอย่างน้อยหนึ่งขั้น แต่ละขั้นเลือกได้สองบทบาทแบบ OR
-        ผู้ยื่นอนุมัติเองไม่ได้และไม่ข้ามขั้นอัตโนมัติ เอกสารที่ส่งแล้วรวมถึงส่งกลับจะใช้สายเดิม
-        Admin ดำเนินการแทนได้เฉพาะขั้นปัจจุบัน
+        ผู้ยื่นอนุมัติเองไม่ได้และไม่ข้ามขั้นอัตโนมัติ เอกสารที่ส่งแล้วรวมถึงส่งกลับจะใช้สายเดิม{' · '}
+        {contractorPayments ? 'เลือกได้เฉพาะบทบาทที่มีสิทธิ์ดูและอนุมัติ PS · Admin อนุมัติได้เฉพาะขั้นที่ระบุบทบาท Admin' : 'Admin ดำเนินการแทนได้เฉพาะขั้นปัจจุบัน'}
       </p>
-      {!stages ? <p className="text-sm text-gray-500">ไม่สามารถแสดงการตั้งค่าได้</p> : (
+      {!stages ? <p className="text-sm text-gray-500">{loading ? 'กำลังโหลดสายอนุมัติ…' : 'ไม่สามารถแสดงการตั้งค่าได้'}</p> : (
         <>
+          {contractorPayments && !stages.length && <p className="mb-3 text-sm text-amber-700">ยังไม่มีสายอนุมัติ PS · ต้องเพิ่มขั้นและบันทึกก่อนส่งเอกสารอนุมัติ</p>}
           <div className="mb-4">
             <p className="text-xs text-gray-500 font-medium mb-2">สายอนุมัติ (เรียงตามลำดับ)</p>
             <div className="flex flex-wrap items-center gap-2 min-h-[52px] p-3 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50">
-              <div className="px-3 py-2 rounded-lg bg-green-main text-white text-xs font-semibold select-none">เซลล์ (ผู้ยื่น)</div>
+              <div className="px-3 py-2 rounded-lg bg-green-main text-white text-xs font-semibold select-none">{contractorPayments ? 'ผู้ยื่น' : 'เซลล์ (ผู้ยื่น)'}</div>
               {stages.map((stage, index) => (
                 <div key={index} className="flex items-center gap-1.5">
                   <span className="text-gray-300 text-sm">→</span>
@@ -105,8 +122,8 @@ export default function CommissionApprovalConfig() {
                         <select className="form-input py-1 text-xs w-auto max-w-[180px]" value={role} disabled={!canEdit || saving}
                           aria-label={`บทบาท ${roleIndex + 1} ขั้น ${index + 1}`}
                           onChange={event => changeRole(index, roleIndex, event.target.value)}>
-                          {role && !rolePermissionsConfig.roles.some(item => item.key === role) && <option value={role}>{role}</option>}
-                          {rolePermissionsConfig.roles.map(item => (
+                          {role && !roles.some(item => item.key === role) && <option value={role}>{role}</option>}
+                          {roles.map(item => (
                             <option key={item.key} value={item.key}
                               disabled={stages.some((otherStage, i) => otherStage.some((otherRole, j) =>
                                 (i !== index || j !== roleIndex) && normalizeUserRole(otherRole) === normalizeUserRole(item.key)))}>
@@ -157,7 +174,7 @@ export default function CommissionApprovalConfig() {
               </div>
             </div>
             <button className="btn-primary btn-sm" disabled={saving} onClick={save}>
-              <Save size={14} /> {saving ? 'กำลังบันทึก…' : 'บันทึก Commission'}
+              <Save size={14} /> {saving ? 'กำลังบันทึก…' : `บันทึก ${label}`}
             </button>
           </>}
         </>

@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "target": "ES2017",
     "lib": ["dom", "dom.iterable", "esnext"],
     "allowJs": true,
     "skipLibCheck": true,
@@ -13,7 +14,16 @@
     "jsx": "preserve",
     "incremental": true,
     "plugins": [{ "name": "next" }],
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/*": ["./src/*"],
+      "@accounting/*": ["../accounting-ui/src/*"],
+      "@/lib/accounting-*": ["../accounting-ui/src/lib/accounting-*"],
+      "@/lib/master-data": ["../accounting-ui/src/lib/master-data"],
+      "@/lib/contractor-payment": ["../accounting-ui/src/lib/contractor-payment"],
+      "@/lib/payment-voucher": ["../accounting-ui/src/lib/payment-voucher"],
+      "@/lib/cheque-payment": ["../accounting-ui/src/lib/cheque-payment"],
+      "@/lib/supplier-bill": ["../accounting-ui/src/lib/supplier-bill"]
+    }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next-dev/types/**/*.ts"],
   "exclude": ["node_modules"]

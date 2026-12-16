@@ -32,7 +32,7 @@ test('CQ actual HTTP stages, payment/reversal, permissions, evidence, duplicate 
     const data = await response.json(); assert.equal(response.status, status, JSON.stringify(data)); return data;
   }
   async function source(round, paymentMethod = 'cheque') {
-    const ps = '/api/ap/contractor-payments', pv = '/api/ap/payment-vouchers';
+    const ps = '/api/contractor-payments', pv = '/api/ap/payment-vouchers';
     let doc = await call(ps, { method: 'POST', status: 201, body: { docDate: '2026-10-26', poId: 'po', paymentRound: round,
       requestKey: randomUUID(), items: [{ desc: `CQ source ${round}`, amount: 100 }], whtRate: 3, retentionRate: 5 } });
     doc = await call(`${ps}/${doc.id}/submit`, { method: 'POST', body: { updatedAt: doc.updatedAt } });
@@ -146,7 +146,7 @@ test('CQ actual HTTP stages, payment/reversal, permissions, evidence, duplicate 
     const reversed = await call(`/api/ap/payment-vouchers/${pv.id}`);
     assert.equal(reversed.status, 'cancelled'); assert.ok(reversed.paidAt); assert.ok(reversed.reversedAt);
     assert.equal(reversed.reversalReference, 'RET-001');
-    assert.equal((await call(`/api/ap/contractor-payments/${pv.sourceDocId}`)).status, 'approved');
+    assert.equal((await call(`/api/contractor-payments/${pv.sourceDocId}`)).status, 'approved');
     assert.ok((await call('/api/ap/payment-vouchers/sources')).some(row => row.id === pv.sourceDocId));
     assert.ok((await get(doc.id)).history.some(row => row.action === 'reverse'));
     await attach(doc, 'cq-reversal', 'maker', 409);

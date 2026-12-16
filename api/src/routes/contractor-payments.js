@@ -1,9 +1,8 @@
 const router = require('express').Router();
 const { createHash } = require('crypto');
 const prisma = require('../lib/prisma');
-const { planApproval } = require('../lib/accountingApproval');
 const { authenticate } = require('../middleware/auth');
-const { getAccountingAccess, hasAccountingPermission } = require('../lib/accountingAccess');
+const { settings, allowed: hasSalePermission, canConfigure, canReview, configId, readConfig, validateStages, planSaleApproval } = require('../lib/saleContractorApproval');
 const { invalid } = require('../lib/deliveryOrder');
 const { generateNextRunningNumber } = require('../lib/runningNumber');
 const { recordAuditLog } = require('../lib/auditTrail');
@@ -14,11 +13,37 @@ router.use(authenticate);
 function permit(action) {
   return async (req, res, next) => {
     try {
-      if (!hasAccountingPermission(await getAccountingAccess(req.user), 'ap', action)) return res.status(403).json({ message: `ไม่มีสิทธิ์ ap.${action}` });
+      req.psPermissions = await settings(prisma);
+      if (!hasSalePermission(req.psPermissions, action, req.user.role)) invalid(`ไม่มีสิทธิ์ PS (${action})`, 403);
       next();
     } catch (error) { next(error); }
   };
 }
+router.get('/approval-config', async (req, res, next) => {
+  try {
+    if (!canConfigure(req.user.role)) invalid('ไม่มีสิทธิ์ตั้งค่าสายอนุมัติ PS', 403);
+    const config = await readConfig(prisma);
+    res.json({ stages: config?.steps ?? [], revision: config?.revision ?? 0 });
+  } catch (error) { next(error); }
+});
+router.put('/approval-config', async (req, res, next) => {
+  try {
+    if (!canConfigure(req.user.role)) invalid('ไม่มีสิทธิ์ตั้งค่าสายอนุมัติ PS', 403);
+    if (!Number.isInteger(req.body?.revision) || req.body.revision < 0) invalid('ต้องระบุ revision ปัจจุบัน');
+    res.json(await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${configId}))`;
+      const previous = await readConfig(tx);
+      if (req.body?.revision !== (previous?.revision ?? 0)) invalid('สายอนุมัติ PS เปลี่ยนแล้ว กรุณาโหลดใหม่', 409);
+      const steps = await validateStages(tx, req.body.stages);
+      const revision = (previous?.revision ?? 0) + 1;
+      await tx.accountingApprovalConfig.upsert({ where: { docType: configId }, create: { docType: configId, enabled: true, steps, revision },
+        update: { enabled: true, steps, revision } });
+      await recordAuditLog({ entityType: 'accounting_approval_config', entityId: configId, action: 'sale.ps.approval_config',
+        oldValue: previous?.steps ?? [], newValue: steps, req }, tx);
+      return { stages: steps, revision };
+    }));
+  } catch (error) { next(error); }
+});
 async function audit(tx, req, action, previous, result, reason) {
   await recordAuditLog({ entityType: 'contractor_payment_request', entityId: result.id, docNo: result.psNo,
     action, oldValue: normalizedSnapshot(previous), newValue: normalizedSnapshot(result), reason, req }, tx);
@@ -72,7 +97,7 @@ router.get('/:id', permit('view'), async (req, res, next) => {
     const history = await prisma.auditLog.findMany({ where: { entityType: 'contractor_payment_request', entityId: doc.id },
       select: { id: true, action: true, reason: true, performedBy: { select: { fullName: true } }, createdAt: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
-    res.json({ ...doc, history });
+    res.json({ ...doc, history, canReview: await canReview(prisma, doc, req.user, req.psPermissions) });
   } catch (error) { next(error); }
 });
 router.post('/', permit('create'), async (req, res, next) => {
@@ -123,7 +148,7 @@ for (const action of ['submit', 'approve', 'return', 'reject', 'cancel']) {
         const allowed = action === 'submit' ? ['draft', 'returned'] : action === 'cancel' ? ['draft', 'returned', 'pending', 'approved'] : ['pending'];
         if (!allowed.includes(previous.status)) invalid('สถานะ PS ไม่รองรับคำสั่งนี้', 409);
         if (action === 'approve' && previous.createdById === req.user.id) invalid('ผู้สร้างไม่สามารถอนุมัติ PS ของตัวเองได้', 403);
-        const approval = await planApproval(tx, 'ps', previous, action, req.user.id, reason);
+        const approval = await planSaleApproval(tx, previous, action, req.user, reason);
         const po = await lockPo(tx, previous.poId);
         let changes = {};
         if (action === 'submit' || action === 'approve') {

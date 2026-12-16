@@ -6,9 +6,9 @@ const DEFAULT_RATE = new Prisma.Decimal('0.33');
 const TWO_PLACES = 2;
 const DEFAULT_COMMISSION_FLOW = [['sale_mgr', 'admin_mgr'], ['director']];
 
-function validateCommissionFlow(stages) {
+function validateCommissionFlow(stages, document = 'Commission') {
   if (!Array.isArray(stages) || stages.length === 0 || stages.length > 32) {
-    const error = new Error('สายอนุมัติ Commission ต้องมีอย่างน้อย 1 ขั้น และไม่เกิน 32 ขั้น');
+    const error = new Error(`สายอนุมัติ ${document} ต้องมีอย่างน้อย 1 ขั้น และไม่เกิน 32 ขั้น`);
     error.status = 400;
     throw error;
   }

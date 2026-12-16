@@ -5,6 +5,7 @@ import type { ContractorPayment } from "@/lib/contractor-payment";
 import { methodLabels, type PaymentVoucher } from "@/lib/payment-voucher";
 import type { ChequePayment } from "@/lib/cheque-payment";
 import { supplierBillVatLabels, type SupplierBill } from "@/lib/supplier-bill";
+import { saleContractorPaymentHref } from "@/lib/accounting-sale-links";
 
 const money = (value: number | string | null | undefined) => value == null ? "-" : Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function supplierGroup(supplier?: { code?: string | null; name?: string | null; address?: string | null; taxId?: string | null; branch?: string | null; contactPerson?: string | null } | null): InformationGroup {
@@ -16,10 +17,10 @@ function supplierGroup(supplier?: { code?: string | null; name?: string | null; 
 }
 const columns = [{ label: "รายละเอียด" }, { label: "จำนวนเงิน", align: "right" as const }];
 
-export function ContractorPaymentInformation({ document: doc }: { document: ContractorPayment }) {
+export function ContractorPaymentInformation({ document: doc, plainPo = false }: { document: ContractorPayment; plainPo?: boolean }) {
   return <AccountingDocumentInformation groups={[supplierGroup(doc.supplierSnapshot), { title: "ข้อมูลการเบิกจ่าย", fields: [
     { label: "วันที่", value: date(doc.docDate) },
-    { label: "PO อ้างอิง", value: <Link className="text-blue-700 underline" href={`/ap/vouchers/${doc.poId}`}>{doc.poNo || doc.poId}</Link> },
+    { label: "PO อ้างอิง", value: plainPo ? doc.poNo || doc.poId : <Link className="text-blue-700 underline" href={`/ap/vouchers/${doc.poId}`}>{doc.poNo || doc.poId}</Link> },
     { label: "งวดที่", value: doc.paymentRound }, { label: "มูลค่า PO", value: money(doc.poAmount) },
     { label: "เบิกก่อนหน้า", value: money(doc.previouslyRequestedAmount) }, { label: "คงเหลือ ณ บันทึก", value: money(doc.remainingAmount) },
     { label: "ประกันสะสมก่อนหน้า", value: money(doc.previouslyRetainedAmount) },
@@ -32,9 +33,10 @@ export function ContractorPaymentInformation({ document: doc }: { document: Cont
 }
 
 export function PaymentVoucherInformation({ document: doc }: { document: PaymentVoucher }) {
+  const psHref = doc.lifecycleVersion === 1 ? saleContractorPaymentHref(doc.sourceDocId) : null;
   return <AccountingDocumentInformation groups={[supplierGroup(doc.supplierSnapshot), { title: "ข้อมูลการจ่าย", fields: [
     { label: "วันที่เอกสาร", value: date(doc.pvDate) },
-    { label: "PS อ้างอิง", value: doc.lifecycleVersion === 1 ? <Link className="text-blue-700 underline" href={`/ap/vouchers/ps/${doc.sourceDocId}`}>{doc.sourceNo || doc.sourceDocId}</Link> : doc.sourceNo || "-" },
+    { label: "PS อ้างอิง", value: psHref ? <a className="text-blue-700 underline" href={psHref}>{doc.sourceNo || doc.sourceDocId} (Sale)</a> : doc.sourceNo || "-" },
     { label: "วันที่ต้นทาง", value: date(doc.sourceDate) }, { label: "PO อ้างอิง", value: doc.poNo || "-" },
     { label: "วิธีจ่าย", value: methodLabels[doc.paymentMethod] || doc.paymentMethod },
     { label: "ประเภทผู้ถูกหัก WHT", value: doc.taxpayerType === "company" ? "นิติบุคคล" : doc.taxpayerType === "individual" ? "บุคคลธรรมดา" : "-" },

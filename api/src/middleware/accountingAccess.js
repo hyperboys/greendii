@@ -19,7 +19,7 @@ function requireAccountingResource(module) {
     try {
       // AR Draft management uses the agreed ar.create permission.
       const soDraftEdit = module === 'ar' && req.method === 'PUT' && /^\/(?:delivery-orders|invoices|billing-notes|receipt-vouchers|credit-notes)\/[^/]+\/?$/.test(req.path);
-      const apAction = module === 'ap' && req.method === 'POST' && req.path.match(/^\/(?:goods-receipts|purchase-orders|contractor-payments|payment-vouchers)\/[^/]+\/(submit|approve|return|reject|cancel|pay)\/?$/)?.[1];
+      const apAction = module === 'ap' && req.method === 'POST' && req.path.match(/^\/(?:goods-receipts|purchase-orders|payment-vouchers)\/[^/]+\/(submit|approve|return|reject|cancel|pay)\/?$/)?.[1];
       const cqAction = module === 'ap' && req.method === 'PATCH' && /^\/cheque-payments\/[^/]+\/status\/?$/.test(req.path)
         ? { Printed: 'create', Signed: 'approve', Released: 'pay', Cleared: 'pay', Cancelled: 'cancel' }[req.body?.status] : null;
       const billAction = module === 'ap' && req.method === 'POST' && req.path.match(/^\/supplier-bills\/[^/]+\/(confirm|cancel|settlements|settlements\/[^/]+\/void)\/?$/)?.[1];

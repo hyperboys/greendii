@@ -9,7 +9,7 @@ function load(parts, imports = {}, globals = {}) {
 }
 const calls = [];
 const lib = load(["lib", "stock-card.ts"], {
-  "@/lib/api": { InventoryApi: {
+  "./api": { InventoryApi: {
     getStockCard: params => { calls.push(["report", params]); return Promise.resolve({ from: params.from, to: params.to, rows: [], summaries: [] }); },
     getStockCardLookups: () => { calls.push(["lookups"]); return Promise.resolve({ products: [], warehouses: [] }); },
   } },
