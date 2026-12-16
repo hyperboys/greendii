@@ -323,7 +323,7 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
   const doc = {
     ...invoices.newInvoice(), ivDate: "2026-11-10", ivNo: "IV-REFERENCE", provisionalDeliveryOrder: { id: "so", soNo: "SO-HIDDEN" },
     customerCode: "T027", customerName: "Reference Customer", customerBranch: "00000",
-    taxId: "1234567890123", address: "Address line one\nAddress line two", customerPoNo: "PO-REFERENCE",
+    taxId: "1234567890123", address: "Address line one\nAddress line two", customerPoNo: "PO-REFERENCE", remark: "Reference remark",
     responsibleSaleName: "Salesperson", creditTerm: 30, dueDate: "2026-12-10",
     subTotal: 54500, vat: 3815, netAmount: 58315,
     items: [
@@ -333,11 +333,11 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
   };
   const html = renderToStaticMarkup(React.createElement(invoicePrint.InvoiceDocument, { document: doc }));
   for (const [left, top, value] of [
-    ["27.5", "24.5", "T027"], ["27.5", "30", "Reference Customer"],
-    ["53", "24.5", "TAX ID: 1234567890123"], ["93", "24.5", "สาขา 00000"],
-    ["29.5", "48", "PO-REFERENCE"], ["153", "24.5", "10/11/2569"],
-    ["153", "30", "IV-REFERENCE"], ["153", "35.5", "Salesperson"],
-    ["153", "41", "30　วัน"], ["153", "46.5", "10/12/2569"],
+    ["27.5", "23.5", "T027"], ["27.5", "29", "Reference Customer"],
+    ["53", "23.5", "TAX ID: 1234567890123"], ["93", "23.5", "สาขา 00000"],
+    ["29.5", "47", "PO-REFERENCE"], ["27.5", "53", "Reference remark"],
+    ["153", "23.5", "10/11/2569"], ["153", "29", "IV-REFERENCE"], ["153", "34.5", "Salesperson"],
+    ["153", "40", "30　วัน"], ["153", "45.5", "10/12/2569"],
     ["170.5", "200.5", "54,500.00"], ["160.5", "208", "7%"],
     ["170.5", "208", "3,815.00"], ["170.5", "218.5", "58,315.00"],
   ]) {
@@ -351,11 +351,11 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
   assert.match(html, /ห้าหมื่นแปดพันสามร้อยสิบห้าบาทถ้วน/);
   assert.doesNotMatch(html, /Reference Customer สำนักงานใหญ่|\(Lot\)|>0\.00<\/div>|1\/1|SO-HIDDEN/);
   const styles = invoicePrint.InvoicePrintStyles({ allowed: true }).props.children;
-  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:27\.5mm;top:30mm;width:105mm;height:5\.5mm"/);
-  assert.match(html, /data-print-fit="true" class="iv-value" style="left:27\.5mm;top:35\.5mm;width:105mm;height:12mm"/);
-  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:53mm;top:24\.5mm;width:39mm;height:5\.5mm"/);
-  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:93mm;top:24\.5mm;width:39\.5mm;height:5\.5mm"/);
-  assert.match(styles, /#iv-print-doc \{ font-size: 9\.5pt; \}/);
+  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:27\.5mm;top:29mm;width:105mm;height:5\.5mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value" style="left:27\.5mm;top:34\.5mm;width:105mm;height:12mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:53mm;top:23\.5mm;width:39mm;height:5\.5mm"/);
+  assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:93mm;top:23\.5mm;width:39\.5mm;height:5\.5mm"/);
+  assert.match(styles, /#iv-print-doc \{ font-size: 8\.5pt; \}/);
   assert.match(styles, /\.iv-value\.iv-single-line \{ white-space: nowrap; \}/);
   assert.match(styles, /left: 8\.5mm; top: 68\.5mm; width: 185mm/);
   assert.match(styles, /grid-template-columns: 22mm 74\.5mm 7mm 11\.5mm 25mm 22mm 23mm/);
@@ -390,14 +390,14 @@ test("Invoice pagination reserves footer space and prints long descriptions, uni
   assert.doesNotMatch(html, />7%<\/div>/);
 });
 
-test("Invoice fit starts at 9.5pt, fits long values and blocks overflow", async () => {
+test("Invoice fit starts at 8.5pt, fits long values and blocks overflow", async () => {
   const field = maximum => ({
     style: { fontSize: "" }, clientHeight: 20, clientWidth: 100,
     get scrollHeight() { return parseFloat(this.style.fontSize) > maximum ? 40 : 20; },
     scrollWidth: 100,
   });
   for (const overflow of [false, true]) {
-    const fields = [field(13), field(9), field(overflow ? 7 : 8)];
+    const fields = [field(13), field(overflow ? 7 : 8)];
     let effect, fitError;
     const ready = [];
     const { InvoiceDocument } = load(["components", "invoice-document.tsx"], {
@@ -410,7 +410,7 @@ test("Invoice fit starts at 9.5pt, fits long values and blocks overflow", async 
     InvoiceDocument({ document: { ...invoices.newInvoice(), netAmount: 0 }, onReady: value => ready.push(value) });
     effect();
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(fields.map(item => item.style.fontSize), ["9.5pt", "9pt", "8pt"]);
+    assert.deepEqual(fields.map(item => item.style.fontSize), ["8.5pt", "8pt"]);
     assert.equal(fitError, overflow);
     assert.deepEqual(ready, [false, !overflow]);
   }

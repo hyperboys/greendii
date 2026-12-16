@@ -126,7 +126,8 @@ remain read-only. Source SO data is not changed.
 
 Invoice prints data only on A4, with coordinates aligned to the supplied
 `20261109160056176.pdf` reference. Customer details start at 27.5mm from the
-left and 24.5mm from the top; document details start at 153mm from the left.
+left and 23.5mm from the top; document details start at 153mm from the left
+and 23.5mm from the top.
 Customer branch is separate from the name, beside the tax ID. Item rows start
 at 68.5mm with separate code, description, quantity, unit, price, discount and
 amount columns. Zero line discounts are blank. The invoice-level discount label
@@ -138,7 +139,7 @@ and sit 2 mm higher than the original reference coordinates to clear the printed
 Print at 100% scale with browser headers/footers disabled and no additional
 margins. No stationery background, borders, titles or signatures are added.
 Dates use Buddhist years, matching other printed documents. Approval rules and
-saved amounts are unchanged. Normal print text starts at 9.5 pt, and the page
+saved amounts are unchanged. Normal print text starts at 8.5 pt, and the page
 counter uses 10 pt. Pagination space is retained, and overflow fitting stops
 at 8 pt; text that still cannot fit blocks printing rather than being clipped.
 
