@@ -9,7 +9,7 @@ test('GR quantities reject invalid precision signs zero dates duplicate or missi
   assert.equal(quantity('0.001'), 1);
   assert.equal(quantity('999999999.999'), 999999999999);
   for (const value of ['0', '-1', '1e3', '1.0001', '', NaN, null]) assert.throws(() => quantity(value), { status: 400 });
-  const input = { receiptDate: '2026-10-26', poId: 'po', sender: 'Sender', receiver: 'Receiver',
+  const input = { receiptDate: '2026-10-26', poId: 'po',
     items: [{ poLineId: 'line', productId: 'product', currentReceiptQty: '1.123' }] };
   assert.equal(receiptInput(input).items[0].currentReceiptQty, 1.123);
   assert.throws(() => receiptInput({ ...input, receiptDate: '2026-02-30' }), { status: 400 });
@@ -42,9 +42,17 @@ test('GR actual HTTP authoritative receipt reservation mapping approval stock re
     const data = await response.json();
     assert.equal(response.status, status, JSON.stringify(data)); return data;
   }
-  const input = (amount = 6, patch = {}) => ({ receiptDate: '2026-10-26', poId: 'po', warehouseId: 'warehouse', sender: 'Sender', receiver: 'Receiver',
+  const input = (amount = 6, patch = {}) => ({ receiptDate: '2026-10-26', poId: 'po', warehouseId: 'warehouse', receiverId: 'viewer',
     requestKey: randomUUID(), items: [{ poLineId: 'line', productId: 'product', currentReceiptQty: amount }], ...patch });
   const create = (body = input(), status = 201) => call(root, { method: 'POST', body, status });
+  await t.test('receiver lookup and writes exclude admins even with an Accounting assignment', async () => {
+    const { receivers } = await call(`${root}/lookups`);
+    assert.ok(receivers.some(user => user.id === 'viewer'));
+    assert.ok(!receivers.some(user => ['admin', 'no-accounting', 'inactive-accounting'].includes(user.id)));
+    for (const receiverId of ['', 'admin', 'no-accounting', 'inactive-accounting']) {
+      await create(input(1, { receiverId, receiver: 'forged' }), 400);
+    }
+  });
   const get = doc => call(`${root}/${doc.id}`);
   const act = (doc, action, options = {}) => call(`${root}/${doc.id}/${action}`, { method: 'POST',
     body: { updatedAt: doc.updatedAt, reason: 'Test reason', cancellationDate: '2026-10-27' }, ...options });
@@ -65,13 +73,15 @@ test('GR actual HTTP authoritative receipt reservation mapping approval stock re
     assert.equal((await call(`${root}/lookups`)).products.length, 3);
     state().purchaseOrder[0].status = 'draft';
     await create(input(), 409); state().purchaseOrder[0].status = 'approved';
-    const body = input(6, { supplierId: 'forged', orderedQty: 10000 });
+    const body = input(6, { supplierId: 'forged', orderedQty: 10000, receiver: 'forged' });
     first = await create(body);
     assert.equal(first.supplierId, 'supplier'); assert.equal(first.items[0].orderedQty, 10);
+    assert.equal(first.receiver, 'viewer');
     assert.equal(first.items[0].remainingQty, 4); assert.equal(first.status, 'draft');
     assert.equal(state().stockMovement.length, 0); assert.equal(state().stockBalance.length, 0);
     assert.equal((await create(body)).id, first.id);
     await create({ ...body, remark: 'Different' }, 409);
+    await create({ ...body, receiverId: 'admin' }, 409);
     assert.equal((await call(`${root}/sources/po`)).lines[0].remainingQty, 10);
     await create(input(11), 409);
     await create(input(1, { warehouseId: '' }), 400);
@@ -186,7 +196,8 @@ test('GR actual HTTP authoritative receipt reservation mapping approval stock re
     await act(doc, 'return', { user: 'approver', body: { updatedAt: doc.updatedAt }, status: 400 });
     doc = await act(doc, 'return', { user: 'approver' });
     assert.equal((await call(`${root}/sources/po`)).lines[0].pendingQty, 0);
-    doc = await call(`${root}/${doc.id}`, { method: 'PUT', user: 'editor', body: { ...input(1), updatedAt: doc.updatedAt } });
+    doc = await call(`${root}/${doc.id}`, { method: 'PUT', user: 'editor', body: { ...input(1), receiverId: '', receiver: 'forged', updatedAt: doc.updatedAt } });
+    assert.equal(doc.receiver, 'viewer');
     assert.equal(doc.items[0].currentReceiptQty, 1);
     doc = await act(doc, 'submit'); doc = await act(doc, 'reject', { user: 'approver' });
     await act(doc, 'submit', { status: 409 });

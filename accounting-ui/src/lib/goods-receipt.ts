@@ -6,13 +6,14 @@ export type ReceiptAction = "submit" | "approve" | "return" | "reject" | "cancel
 export type ReceiptProduct = { id: string; code: string; name: string; unit: string | null; productType: string };
 export type ReceiptWarehouse = { id: string; code: string; name: string };
 export type ReceiptLineInput = { poLineId: string; productId: string; currentReceiptQty: string | number; unitCost?: string | number | null; costEvidence?: string | null };
-export type ReceiptInput = { receiptDate: string; poId: string; warehouseId: string; sender: string; receiver: string; remark: string;
+export type ReceiptInput = { receiptDate: string; poId: string; warehouseId: string; receiverId: string; remark: string;
   items: ReceiptLineInput[]; updatedAt?: string; requestKey?: string };
 export type ReceiptSourceLine = { id: string; seq: number; desc: string; unit: string | null; productId: string | null;
   orderedQty: number | string; previouslyReceivedQty: number | string; pendingQty: number | string; remainingQty: number | string };
 export type ReceiptSource = { id: string; poNo: string; poDate: string; supplier: { name?: string }; lines: ReceiptSourceLine[] };
 export type ReceiptSourceOption = Pick<ReceiptSource, "id" | "poNo" | "poDate" | "supplier">;
-export type GoodsReceipt = Omit<ReceiptInput, "items" | "warehouseId"> & {
+export type GoodsReceipt = Omit<ReceiptInput, "items" | "warehouseId" | "receiverId"> & {
+  receiver: string | null;
   accountingApproval?: import("./accounting-approval").ApprovalSnapshot | null;
   id: string; grNo: string; poNo: string | null; warehouseId: string | null; lifecycleVersion: number; status: ReceiptStatus;
   createdById: string | null; updatedAt: string; approvedAt: string | null; cancelledAt: string | null; cancellationReason: string | null;
@@ -32,11 +33,11 @@ export const receiptActions: Record<ReceiptAction, string> = { submit: "ส่�
 export const receiptHistory: Record<string, string> = { ...receiptActions, create: "สร้าง", update: "แก้ไข", attach: "แนบหลักฐาน", detach: "ลบหลักฐาน" };
 export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
 export function newReceipt(): ReceiptInput {
-  return { receiptDate: today(), poId: "", warehouseId: "", sender: "", receiver: "", remark: "", items: [] };
+  return { receiptDate: today(), poId: "", warehouseId: "", receiverId: "", remark: "", items: [] };
 }
 export function receiptForm(doc: GoodsReceipt): ReceiptInput {
-  return { receiptDate: doc.receiptDate.slice(0, 10), poId: doc.poId, warehouseId: doc.warehouseId || "", sender: doc.sender || "",
-    receiver: doc.receiver || "", remark: doc.remark || "", updatedAt: doc.updatedAt,
+  return { receiptDate: doc.receiptDate.slice(0, 10), poId: doc.poId, warehouseId: doc.warehouseId || "", receiverId: "",
+    remark: doc.remark || "", updatedAt: doc.updatedAt,
     items: doc.items.map(item => ({ poLineId: item.poLineId, productId: item.productId, currentReceiptQty: String(item.currentReceiptQty),
       unitCost: item.unitCost == null ? "" : String(item.unitCost), costEvidence: item.costEvidence || "" })) };
 }
@@ -58,7 +59,7 @@ export const GoodsReceiptsApi = {
   get: (id: string) => apiFetch<GoodsReceipt>(`${endpoint}/${encodeURIComponent(id)}`),
   sources: (q: string) => apiFetch<ReceiptSourceOption[]>(`${endpoint}/sources?q=${encodeURIComponent(q)}`),
   source: (id: string, excludeId?: string) => apiFetch<ReceiptSource>(`${endpoint}/sources/${encodeURIComponent(id)}${excludeId ? `?excludeId=${encodeURIComponent(excludeId)}` : ""}`),
-  lookups: () => apiFetch<{ products: ReceiptProduct[]; warehouses: ReceiptWarehouse[] }>(`${endpoint}/lookups`),
+  lookups: () => apiFetch<{ products: ReceiptProduct[]; warehouses: ReceiptWarehouse[]; receivers: { id: string; fullName: string; username: string }[] }>(`${endpoint}/lookups`),
   createProduct: (input: { poId: string; poLineId: string; code: string; name: string; unit?: string; productType: "stored" | "service" }) => apiFetch<ReceiptProduct>(`${endpoint}/products`, {
     method: "POST", body: JSON.stringify({ ...input, code: input.code.trim(), name: input.name.trim() }) }),
   create: (input: ReceiptInput) => apiFetch<GoodsReceipt>(endpoint, { method: "POST", body: JSON.stringify(input) }),

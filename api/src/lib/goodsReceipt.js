@@ -25,7 +25,6 @@ function receiptInput(body) {
   });
   return { receiptDate: documentDate(body.receiptDate, 'วันที่รับ', true), poId: boundedText(body.poId, 'PO', true, 100),
     warehouseId: boundedText(body.warehouseId, 'คลัง', false, 100) || null,
-    sender: boundedText(body.sender, 'ผู้ส่ง', true, 200), receiver: boundedText(body.receiver, 'ผู้รับ', true, 200),
     remark: boundedText(body.remark, 'หมายเหตุ', false, 1000), items };
 }
 async function lockReceipt(tx, id, revision) {

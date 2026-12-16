@@ -42,7 +42,7 @@ test('PO approval actual HTTP lifecycle permissions revisions files and downstre
     await act(doc, 'submit', { user: 'viewer', status: 403 });
     await act(doc, 'submit', { user: 'approver', status: 403 });
     await act(doc, 'submit', { body: {}, status: 409 });
-    await call('/api/ap/goods-receipts', { method: 'POST', body: { poId: 'po', receiptDate: '2026-10-26', sender: 'Sender', receiver: 'Receiver',
+    await call('/api/ap/goods-receipts', { method: 'POST', body: { poId: 'po', receiptDate: '2026-10-26', receiverId: 'viewer',
       requestKey: 'po-gr-source-check-0001', items: [{ poLineId: 'line', productId: 'product', currentReceiptQty: 1 }] }, status: 409 });
     fixture.state().purchaseOrder[0].createdById = null;
     await act(doc, 'submit', { status: 409 });

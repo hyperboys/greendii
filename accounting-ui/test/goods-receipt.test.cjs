@@ -58,16 +58,15 @@ test('GR full pages hide forms from viewers and have evidence source and posting
   assert.match(html, /ไม่มีสิทธิ์สร้าง\/แก้ GR/); assert.doesNotMatch(html, /<form/);
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'goods-receipts.tsx'), 'utf8');
   assert.match(source, /api\.all\(\{ q: query.q, status: query.status \}\)/);
-  assert.match(source, /min="0.001" step="0.001"/);
-  assert.match(source, /api\.update\(doc.id, \{ \.\.\.form, updatedAt: doc.updatedAt \}\)/);
   assert.match(source, /!lineUnit \|\| product\.unit\?\.trim\(\) === lineUnit/);
 });
-  test('GR empty product mapping explains master setup; form attachments retry without creating another receipt', async () => {
+  test('GR enters quantities without a checkbox, saves only filled lines, and retries attachments without creating another receipt', async () => {
     const source = { id: 'po', poNo: 'PO-1', supplier: { name: 'Supplier' }, lines: [
-      { id: 'line', seq: 0, desc: 'Screw', unit: 'Pcs', orderedQty: 1000, previouslyReceivedQty: 0, pendingQty: 0, remainingQty: 1000 },
+      { id: 'line', seq: 0, desc: 'Screw', unit: 'Pcs', orderedQty: 2.125, previouslyReceivedQty: 0, pendingQty: 0, remainingQty: 2.125 },
+      { id: 'service', seq: 1, desc: 'Installation', unit: 'Job', productId: 'installation', orderedQty: 0.75, previouslyReceivedQty: 0, pendingQty: 0, remainingQty: 0.75 },
+      { id: 'finished', seq: 2, desc: 'Finished', unit: 'Pcs', orderedQty: 2, previouslyReceivedQty: 2, pendingQty: 0, remainingQty: 0 },
     ] };
-    const form = { ...lib.newReceipt(), poId: 'po', sender: 'Sender', receiver: 'Receiver',
-      items: [{ poLineId: 'line', productId: 'product', currentReceiptQty: '1000' }] };
+    const form = { ...lib.newReceipt(), poId: 'po' };
     const saved = { ...form, id: 'gr', grNo: 'GR-1', updatedAt: 'revision' };
     const states = [], operations = [], selected = { name: 'receipt.pdf' };
     let cursor = 0, failUpload = true;
@@ -83,20 +82,59 @@ test('GR full pages hide forms from viewers and have evidence source and posting
       '@/components/accounting-access-provider': { useAccountingAccess: () => ({}) },
       '@/components/searchable-select': { SearchableSelect: 'selector' }, '@/components/date-input': { DateInput: 'date' },
       '@/lib/accounting-date': dates, '@/lib/goods-receipt': { ...lib, GoodsReceiptsApi: {
-        create: async () => { operations.push(['create']); return saved; },
+        create: async input => { operations.push(['create', plain(input.items), input.receiverId]); return saved; },
         upload: async (doc, files) => { operations.push(['upload', doc.id, files[0].name]); if (failUpload) throw Error('Upload failed'); },
-        lookups: async () => ({ products: [{ id: 'product', name: 'Screw', code: 'P1', unit: 'Pcs' }], warehouses: [] }),
+        lookups: async () => ({ products: [
+          { id: 'product', name: 'Screw', code: 'P1', unit: 'Pcs', productType: 'stored' },
+          { id: 'installation', name: 'Installation', code: 'S1', unit: 'Job', productType: 'service' },
+        ], warehouses: [] }),
       } },
     });
     const elements = node => React.isValidElement(node) ? [node, ...React.Children.toArray(node.props.children).flatMap(elements)] : [];
     const render = () => { cursor = 0; return elements(GoodsReceipts({ mode: 'new' })); };
+    const quantities = nodes => nodes.filter(node => node.type === 'input' && node.props.type === 'number').map(node => node.props);
+    const productSelectors = nodes => nodes.filter(node => node.type === 'selector' && node.props.label === 'สินค้า / บริการ');
+    const steppers = (nodes, label) => nodes.filter(node => node.type === 'button' && node.props['aria-label'] === label).map(node => node.props);
+    const increases = nodes => steppers(nodes, 'เพิ่มจำนวนรับทีละ 1');
+    const decreases = nodes => steppers(nodes, 'ลดจำนวนรับทีละ 1');
     let nodes = render();
+    assert.ok(!nodes.some(node => node.type === 'input' && node.props.type === 'checkbox'));
+    nodes.find(node => node.type === 'selector' && node.props.label === 'ผู้รับ / ตรวจรับ').props.onChange('receiver-account');
+    assert.deepEqual(quantities(nodes).map(input => [input.value, input.disabled]), [['', false], ['', false], ['', true]]);
+    assert.ok(!productSelectors(nodes).length);
+    assert.equal(nodes.find(node => node.type === 'button' && node.props.children === 'บันทึก GR').props.disabled, true);
+    assert.deepEqual(increases(nodes).map(button => button.disabled), [false, true, true]);
+    increases(nodes)[0].onClick();
+    nodes = render();
+    assert.equal(quantities(nodes)[0].value, '1');
+    decreases(nodes)[0].onClick();
+    nodes = render();
+    assert.equal(quantities(nodes)[0].value, '');
+    quantities(nodes)[0].onChange({ target: { value: '1.125' } });
+    nodes = render();
+    increases(nodes)[0].onClick();
+    nodes = render();
+    assert.equal(quantities(nodes)[0].value, '2.125');
+    assert.equal(increases(nodes)[0].disabled, true);
+    let defaultPrevented = false;
+    quantities(nodes)[0].onKeyDown({ key: 'ArrowDown', nativeEvent: {}, currentTarget: { validity: { badInput: false } },
+      preventDefault() { defaultPrevented = true; } });
+    nodes = render();
+    assert.equal(defaultPrevented, true);
+    assert.equal(quantities(nodes)[0].value, '1.125');
     assert.ok(nodes.some(node => node.props.role === 'alert' && node.props.children.includes(' · ')));
     assert.ok(nodes.some(node => node.props.href === '/master?tab=products' && node.props.target === '_blank'));
     await nodes.find(node => node.type === 'button' && node.props.children === 'โหลดรายการสินค้าใหม่').props.onClick();
     await new Promise(resolve => setImmediate(resolve));
     nodes = render();
-    assert.equal(nodes.find(node => node.type === 'selector' && node.props.label === 'สินค้า / บริการ').props.options[0].value, 'product');
+    assert.equal(productSelectors(nodes)[0].props.options[0].value, 'product');
+    productSelectors(nodes)[0].props.onChange('product');
+    quantities(nodes)[1].onChange({ target: { value: '0.75' } });
+    nodes = render();
+    assert.equal(productSelectors(nodes)[1].props.value, 'installation');
+    quantities(nodes)[1].onChange({ target: { value: '' } });
+    nodes = render();
+    assert.equal(productSelectors(nodes).length, 1);
     nodes.find(node => node.props['aria-label'] === 'เอกสารแนบ GR').props.onChange({ target: { files: [selected] } });
     nodes = render();
     nodes.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
@@ -109,7 +147,9 @@ test('GR full pages hide forms from viewers and have evidence source and posting
     failUpload = false;
     nodes.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(operations.filter(item => item[0] === 'create').length, 1);
+    assert.deepEqual(operations.filter(item => item[0] === 'create'), [['create', [
+      { poLineId: 'line', productId: 'product', currentReceiptQty: '1.125', unitCost: '', costEvidence: '' },
+    ], 'receiver-account']]);
     assert.equal(operations.filter(item => item[0] === 'upload').length, 2);
     assert.deepEqual(operations.at(-1), ['navigate', '/ap/vouchers/gr/gr']);
   });
@@ -117,7 +157,7 @@ test('GR quick-creates a missing product with the PO line unit and selects it', 
   const source = { id: 'po', poNo: 'PO-1', supplier: { name: 'Supplier' }, lines: [
     { id: 'line', seq: 0, desc: 'Cleaning', unit: 'งาน', productId: null, orderedQty: 1, previouslyReceivedQty: 0, pendingQty: 0, remainingQty: 1 },
   ] };
-  const form = { ...lib.newReceipt(), poId: 'po', items: [{ poLineId: 'line', productId: '', currentReceiptQty: '' }] };
+  const form = { ...lib.newReceipt(), poId: 'po', items: [{ poLineId: 'line', productId: '', currentReceiptQty: '1' }] };
   const states = [], created = [];
   let cursor = 0, allowCreate = true;
   const { GoodsReceipts } = load(['components', 'goods-receipts.tsx'], {
@@ -156,6 +196,7 @@ test('GR quick-creates a missing product with the PO line unit and selects it', 
   assert.equal(selector.props.value, 'new-product');
   assert.equal(selector.props.options[0].value, 'new-product');
   assert.ok(!nodes.some(node => node.props['aria-label'] === 'เพิ่มสินค้า / บริการใหม่'));
+  assert.ok(!nodes.some(node => node.type === 'input' && node.props.inputMode === 'decimal'));
   states[9] = { ...source, lines: [{ ...source.lines[0], unit: '' }] };
   states[13] = [{ id: 'box', code: 'B', name: 'Box item', unit: 'Box', productType: 'stored' }, { id: 'blank', code: 'N', name: 'No unit', unit: null, productType: 'service' }];
   nodes = render();
@@ -170,7 +211,7 @@ test('GR A4 pages retain every line snapshot and clear signatures; CSV uses prot
   const { GoodsReceiptDocument } = load(['components', 'goods-receipt-document.tsx'], {
     '@/lib/accounting-date': dates, '@/lib/goods-receipt': lib,
   });
-  const doc = { id: 'gr', grNo: 'GR26100001', poNo: 'PO2610001', receiptDate: '2026-10-26', status: 'approved',
+  const doc = { id: 'gr', grNo: 'GR26100001', poNo: 'PO2610001', receiptDate: '2026-10-26', status: 'approved', sender: 'Old sender', receiver: 'Saved receiver',
     supplierSnapshot: { name: 'Saved supplier' }, warehouseSnapshot: { name: 'Main' },
     items: Array.from({ length: 17 }, (_, seq) => ({ id: `line-${seq}`, seq, desc: `ITEM-${seq}-END`, unit: 'Pcs',
       productSnapshot: { code: 'MAT', name: 'Material', productType: 'stored' }, orderedQty: 10, previouslyReceivedQty: 0, pendingQty: 0, currentReceiptQty: 6, remainingQty: 4 })) };
@@ -178,6 +219,7 @@ test('GR A4 pages retain every line snapshot and clear signatures; CSV uses prot
   assert.equal((html.match(/class="gr-paper"/g) || []).length, 3);
   for (let i = 0; i < 17; i++) assert.equal(html.split(`ITEM-${i}-END`).length - 1, 1);
   assert.match(html, /ลงชื่อ __________________/); assert.match(html, /Saved supplier/);
+  assert.match(html, /Saved receiver/); assert.doesNotMatch(html, /Old sender|ผู้ส่ง/);
   lib.exportReceipts([doc]); assert.equal(csv[0][1][0].GR, 'GR26100001');
   const csvLib = load(['lib', 'master-data.ts']);
   assert.match(csvLib.masterCsv([{ name: '=FORMULA' }]), /'=FORMULA/);

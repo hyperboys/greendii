@@ -22,6 +22,8 @@ function createContractorPaymentApp() {
     if (key === 'warehouseId_productId') return matches(row, value);
     if (key === 'goodsReceipts') return !state.goodsReceipt.some(doc => doc.poId === row.id && matches(doc, value.none));
     if (value && typeof value === 'object') {
+      if ('is' in value) return row[key] != null && matches(row[key], value.is);
+      if ('hasSome' in value) return value.hasSome.some(item => row[key]?.includes(item));
       if ('not' in value) return (row[key] ?? null) !== value.not;
       if ('in' in value) return value.in.includes(row[key]);
       if ('notIn' in value) return !value.notIn.includes(row[key]);
@@ -60,9 +62,17 @@ function createContractorPaymentApp() {
     }
     return row;
   };
+  const users = [...Object.keys(permissions), 'admin', 'no-accounting', 'inactive-accounting'].map(id => ({
+    id, username: id, fullName: id, role: id === 'admin' ? 'admin' : 'sales', active: id !== 'inactive-accounting',
+    accountingAssignment: permissions[id] || id === 'inactive-accounting' || id === 'admin'
+      ? { role: { permissions: permissions[id] || ['ap.view'] } } : null,
+  }));
+  const findUsers = ({ where, select }) => users.filter(row => matches(row, where))
+    .map(row => Object.fromEntries(Object.keys(select).map(key => [key, row[key]])));
   const prisma = {
     $queryRaw: async (strings, ...values) => { locks.push({ sql: strings.join('?'), values }); return []; },
-    user: { findUnique: async ({ where }) => ({ id: where.id, username: where.id, fullName: where.id, role: where.id === 'admin' ? 'admin' : 'sales', active: true }) },
+    user: { findUnique: async ({ where }) => ({ id: where.id, username: where.id, fullName: where.id, role: where.id === 'admin' ? 'admin' : 'sales', active: true }),
+      findMany: async query => findUsers(query), findFirst: async query => findUsers(query)[0] || null },
     accountingUserRole: { findUnique: async ({ where }) => ({ role: { id: where.userId, name: where.userId, permissions: permissions[where.userId] || [] } }) },
     documentSequence: {
       upsert: async () => ({}),

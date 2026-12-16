@@ -98,7 +98,7 @@ test('inventory transfer thresholds and explicit Moving Average costs through ac
       const response = await fetch(`http://127.0.0.1:${server.address().port}/api/ap${path}`, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${f.token(user)}` }, body: JSON.stringify(body) });
       const data = await response.json(); assert.equal(response.status, status, JSON.stringify(data)); return data;
     }
-    let gr = await ap('/goods-receipts', 'POST', { requestKey: randomUUID(), receiptDate: '2026-10-05', poId: 'po', warehouseId: 'main', sender: 'supplier', receiver: 'store',
+    let gr = await ap('/goods-receipts', 'POST', { requestKey: randomUUID(), receiptDate: '2026-10-05', poId: 'po', warehouseId: 'main', receiverId: 'viewer',
       items: [{ poLineId: 'po-line', productId: 'mat', currentReceiptQty: '5', unitCost: '20', costEvidence: 'Net after discount, VAT excluded, freight allocation approved' }] }, 'maker', 201);
     state().attachment.push({ id: 'gr-evidence', goodsReceiptId: gr.id, category: 'gr-receipt', uploadedAt: new Date(), originalName: 'checked.pdf', fileUrl: 'https://evidence.invalid/checked.pdf' });
     gr = await ap(`/goods-receipts/${gr.id}/submit`, 'POST', { updatedAt: gr.updatedAt });

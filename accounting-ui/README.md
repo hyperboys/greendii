@@ -334,8 +334,17 @@ Open AP > GR (`/ap/vouchers?tab=gr`); new/view/edit are separate pages under
 `/ap/vouchers/gr/`. Search GR/PO/supplier, filter status, paginate 20 rows and
 export **all filtered records** as UTF-8 BOM CSV using shared formula protection.
 Use searchable approved-PO, matching-unit product/service and warehouse selectors.
-Line cards show ordered, already received, pending elsewhere, remaining and current
-receipt quantities without horizontally scrolling the entry form.
+Line cards show ordered, already received, pending elsewhere and remaining quantities
+alongside the current receipt input, without a checkbox or horizontal scrolling.
+Enter quantities only for lines received this time. Entering a quantity reveals
+product/service mapping and applicable cost fields; leaving or clearing the
+quantity to blank excludes that line from the receipt. Lines with no remaining
+quantity cannot be added.
+The `+`/`−` buttons and Up/Down keys step by one without exceeding the remaining
+quantity. Manual entry still supports up to three decimal places.
+Choose the receiver from active non-admin users with Accounting access. GR saves
+the name from the selected account; editing an existing GR can keep its saved name.
+The sender is no longer entered or shown on GR.
 Add missing products/services in Master Data > Products & Services
 (`/master?tab=products`), with active status and the exact PO unit. When no
 matching product exists, the GR line links to this registry and offers a lookup
@@ -353,7 +362,7 @@ warehouse and never change stock.
 | --- | --- | --- |
 | Create Draft | ap.create | No quantity reservation / stock |
 | Edit Draft / returned | ap.update | Revalidates current PO capacity |
-| Submit | ap.create | Requires sender/receiver + gr-receipt evidence; reserves PO quantity |
+| Submit | ap.create | Requires a saved receiver name and gr-receipt evidence; reserves PO quantity |
 | Approve pending | ap.approve | Posts goods stock + movement, not service stock |
 | Return / reject pending | ap.approve | Reason required; releases reservation |
 | Cancel Draft / returned / pending / approved | ap.cancel | Date + reason; approved receipts reverse stock and restore PO capacity atomically |

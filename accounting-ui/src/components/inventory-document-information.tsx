@@ -17,7 +17,7 @@ export function GoodsReceiptInformation({ document: doc }: { document: GoodsRece
     ] },
     { title: "ข้อมูลการตรวจรับ", fields: [
       { label: "วันที่รับ", value: date(doc.receiptDate) }, { label: "คลัง", value: doc.warehouseSnapshot ? `${doc.warehouseSnapshot.code} — ${doc.warehouseSnapshot.name}` : "-" },
-      { label: "ผู้ส่ง", value: doc.sender || "-" }, { label: "ผู้รับ", value: doc.receiver || "-" },
+      { label: "ผู้รับ / ตรวจรับ", value: doc.receiver || "-" },
       { label: "ยกเลิกวันที่", value: date(doc.cancelledAt) }, { label: "เหตุผลยกเลิก", value: doc.cancellationReason || "-" },
     ] },
   ]} columns={[{ label: "สินค้า / บริการ" }, { label: "สั่ง", align: "right" }, { label: "รับก่อน", align: "right" }, { label: "รอตรวจอื่น", align: "right" }, { label: "รับครั้งนี้", align: "right" }, { label: "เหลือ ณ บันทึก", align: "right" }, { label: "หน่วย" }]}

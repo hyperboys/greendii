@@ -38,15 +38,15 @@ export function GoodsReceiptDocument({ document: doc, company, onReady }: {
         <p>PO {doc.poNo || "-"}</p><p>สถานะ {receiptStatuses[doc.status] || doc.status}</p></section>
       <section className="gr-parties"><p data-gr-fit>ผู้ขาย {doc.supplierSnapshot?.name || ""} · Tax ID {doc.supplierSnapshot?.taxId || ""}</p>
         <p data-gr-fit>คลัง {doc.warehouseSnapshot?.name || "บริการ / ไม่เพิ่ม Stock"}</p>
-        <p data-gr-fit>ผู้ส่ง {doc.sender} · ผู้รับ {doc.receiver}</p></section>
+        <p data-gr-fit>ผู้รับ / ตรวจรับ {doc.receiver || "-"}</p></section>
       <table><thead><tr><th>รายการ / หน่วย</th><th>สั่ง</th><th>รับก่อน</th><th>รอตรวจอื่น</th><th>รับครั้งนี้</th><th>เหลือ</th></tr></thead>
         <tbody>{items.map(item => <tr key={item.id}><td><div data-gr-fit>{item.seq + 1}. {item.desc}<br />{item.productSnapshot?.code} · {item.productSnapshot?.name} · {item.unit}{item.productSnapshot?.productType === "service" ? " (บริการ)" : ""}</div></td>
           {[item.orderedQty, item.previouslyReceivedQty, item.pendingQty, item.currentReceiptQty, item.remainingQty].map((value, i) => <td key={i} data-gr-fit>{Number(value).toLocaleString("en-US", { maximumFractionDigits: 3 })}</td>)}</tr>)}</tbody></table>
       <section className="gr-note" data-gr-fit>หมายเหตุ {doc.remark || ""}{doc.cancellationReason ? `\nยกเลิก ${date(doc.cancelledAt)}: ${doc.cancellationReason}` : ""}</section>
       <p className="gr-policy">ยอดจำนวนเป็น snapshot ณ บันทึก/ส่งตรวจ/อนุมัติ ไม่ใช่ Stock ปัจจุบัน · บริการไม่เพิ่ม Stock · ไม่ลง GL</p>
       <p className="gr-approval" data-gr-fit>{approval ? `อนุมัติโดย ${approval.performedBy?.fullName || "-"} · ${date(approval.createdAt)}` : "ยังไม่มีประวัติอนุมัติ"} · แสดงลายเซ็นเฉพาะผู้อนุมัติจริง</p>
-      <footer>{["ผู้ส่ง", "ผู้รับ / ตรวจรับ", "ผู้อนุมัติ"].map((label, index) => <div key={label}><p>{label}</p>
-        {index === 2 && hasApprovedActors(doc) ? <AccountingApprovalSignatures document={doc} compact /> :
+      <footer>{["ผู้รับ / ตรวจรับ", "ผู้อนุมัติ"].map((label, index) => <div key={label}><p>{label}</p>
+        {index === 1 && hasApprovedActors(doc) ? <AccountingApprovalSignatures document={doc} compact /> :
           <><span>ลงชื่อ __________________</span><span>วันที่ __________________</span></>}</div>)}</footer>
     </article>)}</div>
   </>;
@@ -65,7 +65,7 @@ export function GoodsReceiptPrintStyles({ allowed }: { allowed: boolean }) {
     .gr-paper td div { height:12mm; white-space:pre-wrap; overflow-wrap:anywhere; }
     .gr-note { height:22mm; border:1px solid black; padding:2mm; white-space:pre-wrap; overflow-wrap:anywhere; margin-top:3mm; }
     .gr-policy { font-size:8pt; height:10mm; padding-top:2mm; } .gr-approval { height:10mm; overflow-wrap:anywhere; }
-    .gr-paper footer { display:grid; grid-template-columns:repeat(3,1fr); height:27mm; border:1px solid black; text-align:center; font-size:9pt; }
+    .gr-paper footer { display:grid; grid-template-columns:repeat(2,1fr); height:27mm; border:1px solid black; text-align:center; font-size:9pt; }
     .gr-paper footer div { border-right:1px solid black; min-width:0; } .gr-paper footer div:last-child { border:0; }
     .gr-paper footer p { padding:2mm; } .gr-paper footer span { display:block; padding:1mm; }
     @media print {

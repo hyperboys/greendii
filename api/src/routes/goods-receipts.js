@@ -3,13 +3,23 @@ const { createHash } = require('crypto');
 const prisma = require('../lib/prisma');
 const { planApproval } = require('../lib/accountingApproval');
 const { authenticate } = require('../middleware/auth');
-const { getAccountingAccess, hasAccountingPermission } = require('../lib/accountingAccess');
+const { ACCOUNTING_MODULES, getAccountingAccess, hasAccountingPermission } = require('../lib/accountingAccess');
 const { invalid, documentDate } = require('../lib/deliveryOrder');
 const { boundedText } = require('../lib/contractorPayment');
 const { generateNextRunningNumber } = require('../lib/runningNumber');
 const { getPagination, paginated } = require('../lib/pagination');
 const { GR_INCLUDE, GR_STATUSES, receiptInput, lockReceipt, receiptSource, receiptData, postReceipt, receiptAudit } = require('../lib/goodsReceipt');
 const { validateProduct, audit: masterAudit, conflict } = require('../lib/accountingMaster');
+const receiverWhere = {
+  active: true,
+  role: { not: 'admin' },
+  accountingAssignment: { is: { role: { permissions: { hasSome: ACCOUNTING_MODULES.map(module => `${module.key}.view`) } } } },
+};
+async function receiverName(tx, receiverId) {
+  const receiver = await tx.user.findFirst({ where: { ...receiverWhere, id: receiverId }, select: { fullName: true } });
+  if (!receiver) invalid('ผู้รับ / ตรวจรับต้องเป็นผู้ใช้ที่เปิดใช้งาน มีสิทธิ์ Accounting และไม่ใช่ผู้ดูแลระบบ');
+  return boundedText(receiver.fullName, 'ผู้รับ / ตรวจรับ', true, 200);
+}
 router.use(authenticate);
 function permit(action) {
   return async (req, res, next) => {
@@ -34,11 +44,12 @@ router.get('/', permit('view'), async (req, res, next) => {
 });
 router.get('/lookups', permit('view'), async (req, res, next) => {
   try {
-    const [products, warehouses] = await Promise.all([
+    const [products, warehouses, receivers] = await Promise.all([
       prisma.accountProduct.findMany({ where: { active: true }, select: { id: true, code: true, name: true, unit: true, productType: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
       prisma.warehouse.findMany({ where: { active: true }, select: { id: true, code: true, name: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+      prisma.user.findMany({ where: receiverWhere, select: { id: true, fullName: true, username: true }, orderBy: [{ fullName: 'asc' }, { username: 'asc' }] }),
     ]);
-    res.json({ products, warehouses });
+    res.json({ products, warehouses, receivers });
   } catch (error) { next(error); }
 });
 // GR makers may add a missing product/service, but only for an unlinked line of an approved PO and with that line's unit
@@ -101,8 +112,9 @@ router.get('/:id', permit('view'), async (req, res, next) => {
 router.post('/', permit('create'), async (req, res, next) => {
   try {
     const input = receiptInput(req.body), requestKey = boundedText(req.body.requestKey, 'requestKey', true, 100);
+    const receiverId = boundedText(req.body.receiverId, 'ผู้รับ / ตรวจรับ', true, 100);
     if (!/^[a-zA-Z0-9-]{16,100}$/.test(requestKey)) invalid('requestKey ไม่ถูกต้อง');
-    const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    const requestHash = createHash('sha256').update(JSON.stringify({ ...input, receiverId })).digest('hex');
     const result = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${input.poId} FOR UPDATE`;
       const replay = await tx.goodsReceipt.findUnique({ where: { requestKey }, include: GR_INCLUDE });
@@ -111,8 +123,9 @@ router.post('/', permit('create'), async (req, res, next) => {
         return replay;
       }
       const { items, ...data } = await receiptData(tx, input);
+      const receiver = await receiverName(tx, receiverId);
       const grNo = await generateNextRunningNumber('gr', { date: data.receiptDate }, tx);
-      const doc = await tx.goodsReceipt.create({ data: { ...data, grNo, lifecycleVersion: 1, requestKey, requestHash,
+      const doc = await tx.goodsReceipt.create({ data: { ...data, receiver, grNo, lifecycleVersion: 1, requestKey, requestHash,
         status: 'draft', createdById: req.user.id, items: { create: items } }, include: GR_INCLUDE });
       await receiptAudit(tx, req, 'create', null, doc);
       return doc;
@@ -123,12 +136,14 @@ router.post('/', permit('create'), async (req, res, next) => {
 router.put('/:id', permit('update'), async (req, res, next) => {
   try {
     const input = receiptInput(req.body);
+    const receiverId = boundedText(req.body.receiverId, 'ผู้รับ / ตรวจรับ', false, 100);
     res.json(await prisma.$transaction(async tx => {
       const previous = await lockReceipt(tx, req.params.id, req.body.updatedAt);
       if (!['draft', 'returned'].includes(previous.status)) invalid('แก้ได้เฉพาะ GR Draft / ส่งกลับ', 409);
       if (input.receiptDate.toISOString() !== previous.receiptDate.toISOString()) invalid('เปลี่ยนวันที่ GR ที่ออกเลขแล้วไม่ได้', 409);
       const { items, ...data } = await receiptData(tx, input, previous);
-      const doc = await tx.goodsReceipt.update({ where: { id: previous.id }, data: { ...data, items: { deleteMany: {}, create: items } }, include: GR_INCLUDE });
+      const receiver = receiverId ? await receiverName(tx, receiverId) : boundedText(previous.receiver, 'ผู้รับ / ตรวจรับ', true, 200);
+      const doc = await tx.goodsReceipt.update({ where: { id: previous.id }, data: { ...data, receiver, items: { deleteMany: {}, create: items } }, include: GR_INCLUDE });
       await receiptAudit(tx, req, 'update', previous, doc); return doc;
     }));
   } catch (error) { next(error); }
@@ -147,6 +162,7 @@ for (const action of ['submit', 'approve', 'return', 'reject', 'cancel']) {
         let data = {};
         if (['submit', 'approve'].includes(action)) {
           if (!previous.attachments.some(file => file.category === 'gr-receipt')) invalid('ต้องแนบหลักฐานตรวจรับก่อนส่ง/อนุมัติ');
+          boundedText(previous.receiver, 'ผู้รับ / ตรวจรับ', true, 200);
           const input = receiptInput({ ...previous, receiptDate: previous.receiptDate.toISOString().slice(0, 10),
             items: previous.items.map(item => ({ ...item, currentReceiptQty: String(item.currentReceiptQty) })) });
           const { items, ...fields } = await receiptData(tx, input, previous);
