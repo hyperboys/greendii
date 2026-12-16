@@ -199,6 +199,17 @@ its own ordered chain in Sale's Approval Flow before submitting. Accounting
 continues to create PV from fully approved PS. See the [PS setup and rollout
 notes](./accounting-ui/README.md#contractor-payment-requests-ps).
 
+### Sales UI deployment (Coolify)
+
+Sales imports shared components from `accounting-ui/src`, so a Nixpacks build
+with `/ui` as its base directory cannot compile the PS page. For the Sales
+application only, select **Dockerfile**, set **Base Directory** to `/`,
+**Dockerfile Location** to `/ui/Dockerfile`, and **Ports Exposes** to `3000`.
+Keep `NEXT_PUBLIC_API_URL` (including `/api`) available at build time and
+runtime. If configured, also expose `NEXT_PUBLIC_SALE_UI_URL` at build time.
+Redeploy after saving. Include both `ui/**` and `accounting-ui/src/**` if
+using watch paths.
+
 ### Accounting loading performance
 
 Accounting resource gates and nested API routers share a successful authentication

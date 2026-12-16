@@ -1,0 +1,16 @@
+**
+!ui/
+!ui/package.json
+!ui/package-lock.json
+!ui/next-env.d.ts
+!ui/next.config.mjs
+!ui/postcss.config.js
+!ui/tailwind.config.ts
+!ui/tsconfig.json
+!ui/public/
+!ui/public/**
+!ui/src/
+!ui/src/**
+!accounting-ui/
+!accounting-ui/src/
+!accounting-ui/src/**
