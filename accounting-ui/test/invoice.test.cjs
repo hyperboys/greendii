@@ -338,8 +338,8 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
     ["29.5", "48", "PO-REFERENCE"], ["153", "24.5", "10/11/2569"],
     ["153", "30", "IV-REFERENCE"], ["153", "35.5", "Salesperson"],
     ["153", "41", "30　วัน"], ["153", "46.5", "10/12/2569"],
-    ["170.5", "202.5", "54,500.00"], ["160.5", "210", "7%"],
-    ["170.5", "210", "3,815.00"], ["170.5", "220.5", "58,315.00"],
+    ["170.5", "200.5", "54,500.00"], ["160.5", "208", "7%"],
+    ["170.5", "208", "3,815.00"], ["170.5", "218.5", "58,315.00"],
   ]) {
     assert.ok(html.includes(`style="left:${left}mm;top:${top}mm;`) && html.includes(`>${value}</div>`), `${value} at ${left},${top}mm`);
     assert.ok(new RegExp(`style="left:${left}mm;top:${top}mm;[^"]*">${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</div>`).test(html));
@@ -355,7 +355,7 @@ test("Invoice data-only coordinates follow the reference PDF header, seven item 
   assert.match(html, /data-print-fit="true" class="iv-value" style="left:27\.5mm;top:35\.5mm;width:105mm;height:12mm"/);
   assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:53mm;top:24\.5mm;width:39mm;height:5\.5mm"/);
   assert.match(html, /data-print-fit="true" class="iv-value iv-single-line" style="left:93mm;top:24\.5mm;width:39\.5mm;height:5\.5mm"/);
-  assert.match(styles, /#iv-print-doc \{ font-size: 10\.5pt; \}/);
+  assert.match(styles, /#iv-print-doc \{ font-size: 9\.5pt; \}/);
   assert.match(styles, /\.iv-value\.iv-single-line \{ white-space: nowrap; \}/);
   assert.match(styles, /left: 8\.5mm; top: 68\.5mm; width: 185mm/);
   assert.match(styles, /grid-template-columns: 22mm 74\.5mm 7mm 11\.5mm 25mm 22mm 23mm/);
@@ -382,22 +382,22 @@ test("Invoice pagination reserves footer space and prints long descriptions, uni
   assert.equal((html.match(/1,234\.56/g) || []).length, 2, "one unit price and one amount, not repeated on continuation pages");
   assert.equal((html.match(/>Lot<\/div>/g) || []).length, 1);
   assert.equal((html.match(/>หักส่วนลด<\/div>/g) || []).length, 1);
-  assert.match(html, /class="iv-value text-center" style="left:152mm;top:193\.5mm;width:18\.5mm;height:5\.5mm">หักส่วนลด<\/div>/);
-  assert.match(html, /style="left:170\.5mm;top:193\.5mm;width:23mm;height:5\.5mm">34\.56<\/div>/);
-  assert.match(html, /style="left:37mm;top:201mm;width:110mm;height:6mm">\(หนึ่งพันสองร้อยบาทถ้วน\)<\/div>/);
+  assert.match(html, /class="iv-value text-center" style="left:152mm;top:191\.5mm;width:18\.5mm;height:5\.5mm">หักส่วนลด<\/div>/);
+  assert.match(html, /style="left:170\.5mm;top:191\.5mm;width:23mm;height:5\.5mm">34\.56<\/div>/);
+  assert.match(html, /style="left:37mm;top:199mm;width:110mm;height:6mm">\(หนึ่งพันสองร้อยบาทถ้วน\)<\/div>/);
   assert.doesNotMatch(html, /ส่วนลดท้ายเอกสาร 34\.56 บาท/);
   assert.equal((html.match(/>1,200\.00<\/div>/g) || []).length, 2, "final subtotal and net only");
   assert.doesNotMatch(html, />7%<\/div>/);
 });
 
-test("Invoice fit starts at 10.5pt, fits long values and blocks overflow", async () => {
+test("Invoice fit starts at 9.5pt, fits long values and blocks overflow", async () => {
   const field = maximum => ({
     style: { fontSize: "" }, clientHeight: 20, clientWidth: 100,
     get scrollHeight() { return parseFloat(this.style.fontSize) > maximum ? 40 : 20; },
     scrollWidth: 100,
   });
   for (const overflow of [false, true]) {
-    const fields = [field(13), field(10), field(overflow ? 7 : 8)];
+    const fields = [field(13), field(9), field(overflow ? 7 : 8)];
     let effect, fitError;
     const ready = [];
     const { InvoiceDocument } = load(["components", "invoice-document.tsx"], {
@@ -410,7 +410,7 @@ test("Invoice fit starts at 10.5pt, fits long values and blocks overflow", async
     InvoiceDocument({ document: { ...invoices.newInvoice(), netAmount: 0 }, onReady: value => ready.push(value) });
     effect();
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(fields.map(item => item.style.fontSize), ["10.5pt", "10pt", "8pt"]);
+    assert.deepEqual(fields.map(item => item.style.fontSize), ["9.5pt", "9pt", "8pt"]);
     assert.equal(fitError, overflow);
     assert.deepEqual(ready, [false, !overflow]);
   }

@@ -131,15 +131,16 @@ Customer branch is separate from the name, beside the tax ID. Item rows start
 at 68.5mm with separate code, description, quantity, unit, price, discount and
 amount columns. Zero line discounts are blank. The invoice-level discount label
 is centered in the preprinted Discount column, with its value in Amount.
-Descriptions continue onto additional pages without repeating quantities or amounts; totals, VAT rate
-and Thai amount text appear only on the final page.
+Descriptions continue onto additional pages without repeating quantities or amounts.
+The discount, totals, VAT rate and Thai amount text appear only on the final page
+and sit 2 mm higher than the original reference coordinates to clear the printed borders.
 
 Print at 100% scale with browser headers/footers disabled and no additional
 margins. No stationery background, borders, titles or signatures are added.
 Dates use Buddhist years, matching other printed documents. Approval rules and
-saved amounts are unchanged. Normal print text starts at 10.5 pt, the page counter
-uses 10 pt, and overflow fitting stops at 8 pt. Existing coordinates and pagination
-space are retained; text that still cannot fit blocks printing rather than being clipped.
+saved amounts are unchanged. Normal print text starts at 9.5 pt, and the page
+counter uses 10 pt. Pagination space is retained, and overflow fitting stops
+at 8 pt; text that still cannot fit blocks printing rather than being clipped.
 
 ### Printed document fonts
 
