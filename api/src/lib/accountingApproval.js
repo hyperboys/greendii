@@ -78,7 +78,10 @@ async function validateTargets(tx, docType, steps, creatorId) {
 function currentCycle(document) {
   const snapshot = document.accountingApproval;
   if (snapshot == null) return null;
-  if (snapshot.version !== 1 || !Array.isArray(snapshot.cycles) || !snapshot.cycles.length) invalid('ข้อมูลลำดับอนุมัติผิดปกติ กรุณาตรวจสอบ', 409);
+  if (snapshot.version !== 1 || !Array.isArray(snapshot.cycles) ||
+    (!snapshot.cycles.length && !(typeof document.psNo === 'string' && document.lifecycleVersion === 1 && document.status === 'draft' &&
+      Object.hasOwn(snapshot, 'approvalPrId')))) invalid('ข้อมูลลำดับอนุมัติผิดปกติ กรุณาตรวจสอบ', 409);
+  if (!snapshot.cycles.length) return null;
   const cycle = snapshot.cycles[snapshot.cycles.length - 1];
   if (!Array.isArray(cycle.steps) || (cycle.state !== 'legacy' && !cycle.steps.length) || !Array.isArray(cycle.approvals) ||
     cycle.steps.some(step => !['role', 'user'].includes(step.kind) || typeof step.targetId !== 'string' || !step.targetId) ||

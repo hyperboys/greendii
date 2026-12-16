@@ -67,8 +67,8 @@ const DEFAULT_FLOW = {
  *   stepRole  = { 1: 'sales', 2: 'sale_mgr', ... }   (number key)
  *   roleStep  = { sales: 1, sale_mgr: 2, ... }
  */
-async function getStepRoleMapping() {
-  const settings = await prisma.settings.findUnique({ where: { id: 'main' } });
+async function getStepRoleMapping(db = prisma) {
+  const settings = await db.settings.findUnique({ where: { id: 'main' } });
   const raw = settings?.stepRoleConfig;
 
   if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) {
@@ -91,8 +91,8 @@ async function getStepRoleMapping() {
  * Read approval steps for a doc type from DB settings.
  * Falls back to DEFAULT_FLOW if DB has no config.
  */
-async function getFlowSteps(docType) {
-  const settings = await prisma.settings.findUnique({ where: { id: 'main' } });
+async function getFlowSteps(docType, db = prisma) {
+  const settings = await db.settings.findUnique({ where: { id: 'main' } });
   const config = settings?.approvalFlowConfig ?? {};
   return config[docType] ?? DEFAULT_FLOW[docType] ?? [];
 }
@@ -181,8 +181,8 @@ function findPrStageIndexByStep(stages, step) {
  *
  * Then removes every step that belongs to the creator's own role.
  */
-async function resolvePrFlow(prTypeSteps, creatorRole) {
-  const stages = await resolvePrFlowStages(prTypeSteps, creatorRole);
+async function resolvePrFlow(prTypeSteps, creatorRole, db = prisma) {
+  const stages = await resolvePrFlowStages(prTypeSteps, creatorRole, db);
   return stages.map(stage => stage[0]);
 }
 
@@ -192,31 +192,31 @@ async function resolvePrFlow(prTypeSteps, creatorRole) {
  *  - Legacy: [3,4,5]            -> [[3],[4],[5]]
  *  - OR flow: [[3,4],5,[6,7]]   -> [[3,4],[5],[6,7]]
  */
-async function resolvePrFlowStages(prTypeSteps, creatorRole) {
-  const { stepRole } = await getStepRoleMapping();
+async function resolvePrFlowStages(prTypeSteps, creatorRole, db = prisma) {
+  const { stepRole } = await getStepRoleMapping(db);
   const hasTypeSpecificFlow = Array.isArray(prTypeSteps);
-  const baseRaw = hasTypeSpecificFlow ? prTypeSteps : await getFlowSteps('pr');
+  const baseRaw = hasTypeSpecificFlow ? prTypeSteps : await getFlowSteps('pr', db);
   const baseStages = normalizePrFlowStages(baseRaw);
   return filterCreatorStages(baseStages, creatorRole, stepRole);
 }
 
 /** First effective step for a PR, or null when it should auto-approve. */
-async function getPrFirstStep(prTypeSteps, creatorRole) {
-  const stages = await resolvePrFlowStages(prTypeSteps, creatorRole);
+async function getPrFirstStep(prTypeSteps, creatorRole, db = prisma) {
+  const stages = await resolvePrFlowStages(prTypeSteps, creatorRole, db);
   return stages.length > 0 ? stages[0][0] : null;
 }
 
 /** Next effective step after currentStep for a PR, or null when finished. */
-async function getPrNextStep(prTypeSteps, creatorRole, currentStep) {
-  const stages = await resolvePrFlowStages(prTypeSteps, creatorRole);
+async function getPrNextStep(prTypeSteps, creatorRole, currentStep, db = prisma) {
+  const stages = await resolvePrFlowStages(prTypeSteps, creatorRole, db);
   const idx = findPrStageIndexByStep(stages, currentStep);
   if (idx === -1 || idx >= stages.length - 1) return null;
   return stages[idx + 1][0];
 }
 
 /** Resolve current stage steps for a PR from the current approvalStep anchor. */
-async function getPrCurrentStageSteps(prTypeSteps, creatorRole, currentStep) {
-  const stages = await resolvePrFlowStages(prTypeSteps, creatorRole);
+async function getPrCurrentStageSteps(prTypeSteps, creatorRole, currentStep, db = prisma) {
+  const stages = await resolvePrFlowStages(prTypeSteps, creatorRole, db);
   const idx = findPrStageIndexByStep(stages, currentStep);
   if (idx === -1) return [];
   return stages[idx];

@@ -5,6 +5,7 @@ function createContractorPaymentApp({ psStages = [['project_mgr']] } = {}) {
   const supplier = { id: 'supplier', name: 'Test contractor', code: 'SUP001', taxId: '1234567890123', active: true };
   const po = { id: 'po', poNo: 'PO2610001', poDate: new Date('2026-10-01'), subTotal: 10000, discount: 0,
     vat: 700, netAmount: 10700, vatConfig: 'VAT7%', status: 'draft', supplierId: supplier.id, supplier,
+    pr: null, purchaseRequestReferences: [],
     supplierBranch: 'Head office', address: 'Saved address', contactPerson: 'Contact', supplierSnapshot: { name: supplier.name, code: supplier.code } };
   let state = { purchaseOrder: [po], goodsReceipt: [], accountProduct: [], warehouse: [], stockBalance: [], stockMovement: [],
     stockIssue: [], stockReturn: [], stockOpeningBalance: [], stockOpeningControl: [], stockTransfer: [], stockValuation: [], stockCostInitialization: [], workOrder: [],
@@ -74,7 +75,8 @@ function createContractorPaymentApp({ psStages = [['project_mgr']] } = {}) {
     .map(row => Object.fromEntries(Object.keys(select).map(key => [key, row[key]])));
   const prisma = {
     $queryRaw: async (strings, ...values) => { locks.push({ sql: strings.join('?'), values }); return []; },
-    settings: { findUnique: async () => ({ rolePermissionsConfig: { permissions: [
+    settings: { findUnique: async () => ({ stepRoleConfig: { 1: 'sales', 2: 'sale_mgr', 3: 'admin_mgr', 4: 'project_mgr', 5: 'director', 6: 'procurement', 7: 'factory' },
+      approvalFlowConfig: { pr: [3, 4, 5, 6] }, rolePermissionsConfig: { permissions: [
       { key: 'ps_create', roles: ['admin', 'sale_mgr'] }, { key: 'ps_update', roles: ['admin', 'sale_mgr', 'procurement'] },
     ] } }) },
     user: { findUnique: async ({ where }) => users.find(row => row.id === where.id) || null,

@@ -56,7 +56,7 @@ export const DEFAULT_PERMISSIONS: PermissionDef[] = [
   { key: 'ps_view', label: 'ดูใบเบิกจ่ายผู้รับเหมา (PS)', roles: ['admin','sales','sale_mgr','admin_mgr','project_mgr','director','procurement'] },
   { key: 'ps_create', label: 'สร้างและส่งอนุมัติ PS', roles: ['admin','sales','sale_mgr','project_mgr','procurement'] },
   { key: 'ps_update', label: 'แก้ไข PS', roles: ['admin','sales','sale_mgr','project_mgr','procurement'] },
-  { key: 'ps_approve', label: 'อนุมัติ / ส่งกลับ / ปฏิเสธ PS', roles: ['admin','sale_mgr','admin_mgr','project_mgr','director'] },
+  { key: 'ps_approve', label: 'อนุมัติ / ส่งกลับ / ปฏิเสธ PS', roles: ['admin','sale_mgr','admin_mgr','project_mgr','director','procurement'] },
   { key: 'ps_cancel', label: 'ยกเลิก PS', roles: ['admin','sale_mgr','admin_mgr','director'] },
   { key: 'workorder_email_view', label: 'ดูเมนูส่งอีเมล Work Order', roles: ['admin','sales','sale_mgr','admin_mgr','project_mgr','director'] },
   { key: 'wo_create',     label: 'สร้างใบสั่งงาน',    roles: ['admin','sales','sale_mgr','admin_mgr'] },

@@ -9,10 +9,11 @@ export type ApprovalActor = {
 export type ApprovalCycle = {
   cycle: number; state: "pending" | "approved" | "returned" | "rejected" | "cancelled" | "legacy";
   configRevision?: number; submittedAt: string; submittedById: string;
+  approvalSource?: { kind: "pr" | "ps"; prId: string | null; prNo: string | null; prTypeName: string | null };
   steps: (ApprovalTarget & { label: string })[]; approvals: ApprovalActor[];
   closedAt?: string; closedById?: string; reason?: string;
 };
-export type ApprovalSnapshot = { version: 1; cycles: ApprovalCycle[] };
+export type ApprovalSnapshot = { version: 1; cycles: ApprovalCycle[]; approvalPrId?: string | null };
 export type ApprovalDocumentFields = { accountingApproval?: ApprovalSnapshot | null };
 export type ApprovalConfiguration = {
   docType: ApprovalDocumentType; enabled: boolean; steps: ApprovalTarget[]; revision: number; updatedAt: string | null;

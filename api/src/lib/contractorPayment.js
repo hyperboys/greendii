@@ -1,6 +1,14 @@
 const { invalid, text, moneyCents, documentDate } = require('./deliveryOrder');
 
 const PS_INCLUDE = { items: { orderBy: { seq: 'asc' } } };
+const PO_APPROVAL_INCLUDE = {
+  supplier: true,
+  pr: { select: { id: true, prNo: true, prType: { select: { name: true, approvalSteps: true } }, sales: { select: { role: true } } } },
+  purchaseRequestReferences: {
+    select: { purchaseRequest: { select: { id: true, prNo: true, prType: { select: { name: true, approvalSteps: true } },
+      sales: { select: { role: true } } } } },
+  },
+};
 const PS_STATUSES = ['draft', 'pending', 'approved', 'returned', 'rejected', 'cancelled'];
 const RESERVED = ['pending', 'approved'];
 const cents = value => moneyCents(String(value), 'ยอดเงิน');
@@ -50,7 +58,7 @@ function paymentInput(body) {
 }
 async function lockPo(tx, id) {
   await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id} FOR UPDATE`;
-  const po = await tx.purchaseOrder.findUnique({ where: { id }, include: { supplier: true } });
+  const po = await tx.purchaseOrder.findUnique({ where: { id }, include: PO_APPROVAL_INCLUDE });
   if (!po) invalid('ไม่พบ PO', 404);
   return po;
 }
@@ -114,5 +122,5 @@ async function paymentData(tx, input, po, previous) {
 }
 function normalizedSnapshot(value) { return value == null ? null : JSON.parse(JSON.stringify(value)); }
 
-module.exports = { PS_INCLUDE, PS_STATUSES, RESERVED, boundedText, paymentAmounts, paymentInput, lockPo, lockPayment,
+module.exports = { PS_INCLUDE, PO_APPROVAL_INCLUDE, PS_STATUSES, RESERVED, boundedText, paymentAmounts, paymentInput, lockPo, lockPayment,
   eligiblePo, usedCapacity, assertCapacity, paymentData, normalizedSnapshot };

@@ -59,6 +59,11 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
   const editable = doc?.lifecycleVersion === 1 && ["draft", "returned"].includes(doc.status);
   const totals = paymentPreview(form, source?.vatConfig || doc?.vatConfig || "NO_VAT");
   const printable = mode === "view" && doc?.lifecycleVersion === 1 && !loading && !loadError;
+  const approvalFlow = source?.approvalFlow;
+  const approvalOptions = approvalFlow?.options || [];
+  const needsPrChoice = new Set(approvalOptions.map(option => JSON.stringify(option.stages))).size > 1;
+  const selectedApprovalOption = approvalOptions.find(option => option.prId === form.approvalPrId);
+  const previewStages = approvalFlow?.stages || selectedApprovalOption?.stages || null;
   useEffect(() => {
     if (!canView || (isForm && !allowedForm)) return;
     let current = true;
@@ -97,7 +102,12 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
     api.source(form.poId).then(result => {
       if (!current) return;
       setSource(result);
-      if (mode === "new") setForm(previous => ({ ...previous, paymentRound: result.nextRound || 1 }));
+      setForm(previous => ({
+        ...previous,
+        ...(mode === "new" ? { paymentRound: result.nextRound || 1 } : {}),
+        ...(!previous.approvalPrId && result.approvalFlow?.selectedPrId
+          ? { approvalPrId: result.approvalFlow.selectedPrId } : {}),
+      }));
     }).catch(error => { if (current) setSourceError(message(error)); });
     return () => { current = false; };
   }, [form.poId, isForm, allowedForm, mode, reload]);
@@ -108,6 +118,7 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
     event.preventDefault();
     if (busy.current || !allowedForm) return;
     if (!source) { setError("กรุณาเลือก PO และรอโหลดข้อมูลให้สำเร็จ"); return; }
+    if (needsPrChoice && !form.approvalPrId) { setError("กรุณาเลือก PR ต้นทางเพื่อกำหนดสายอนุมัติ PS"); return; }
     busy.current = true; setSaving(true); setError("");
     try {
       const result = mode === "edit" && recordId ? await api.update(recordId, form) : await api.create({ ...form, requestKey: requestKey.current });
@@ -194,11 +205,29 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
         <h2 className="font-semibold text-gray-800 md:col-span-2">ข้อมูลการเบิกจ่าย</h2>
         <label>วันที่เอกสาร *<DateInput required value={form.docDate} onChange={docDate => setForm({ ...form, docDate })} className={control} /></label>
         {mode === "new" ? <SearchableSelect appearance="sale" label="PO" required value={form.poId} selectedLabel={source ? `${source.poNo} · ${source.supplier.name}` : undefined}
-          options={sources.map(po => ({ value: po.id, label: `${po.poNo} · ${po.supplier.name}` }))} onChange={poId => setForm({ ...form, poId })}
+          options={sources.map(po => ({ value: po.id, label: `${po.poNo} · ${po.supplier.name}` }))} onChange={poId => setForm({ ...form, poId, approvalPrId: null })}
           onSearch={setSourceQuery} loading={sourceLoading} error={sourceError} placeholder="เลือกใบสั่งซื้อ" searchPlaceholder="ค้นหาเลข PO หรือผู้รับเหมา" />
           : <div><p>PO: {doc?.poNo}</p><p>ผู้รับเหมา: {doc?.supplierSnapshot?.name}</p></div>}
         <label>รอบเบิก *<input type="number" min="1" max="999999" step="1" required disabled={mode === "edit"} className={control} value={form.paymentRound} onChange={event => setForm({ ...form, paymentRound: event.target.value })} /></label>
         <div className="space-y-1 rounded-lg bg-green-pale/60 p-3 text-green-dark tabular-nums"><p>วงเงินก่อน VAT: {money(source?.before || 0)}</p><p>กันวงเงินแล้ว: {money(source?.used?.before || 0)}</p><p className="font-semibold">คงเหลือให้ส่งอนุมัติ: {money((source?.before || 0) - (source?.used?.before || 0))}</p><p>เงินประกันสะสม: {money(source?.used?.retention || 0)}</p></div>
+        {approvalFlow && <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 md:col-span-2">
+          <h3 className="font-semibold text-gray-800">สายอนุมัติ PS</h3>
+          {needsPrChoice && <label>เลือก PR ต้นทาง *
+            <select className={control} value={form.approvalPrId || ""} onChange={event => setForm({ ...form, approvalPrId: event.target.value || null })} required>
+              <option value="">เลือก PR ที่ต้องการใช้สายอนุมัติ</option>
+              {approvalOptions.map(option => <option value={option.prId} key={option.prId}>{option.prNo}{option.prTypeName ? ` · ${option.prTypeName}` : ""}</option>)}
+            </select>
+          </label>}
+          {previewStages?.length ? <div className="text-gray-700">
+            <p>{approvalFlow.source?.kind === "pr" || selectedApprovalOption?.sourceKind === "pr"
+              ? `ใช้สายจาก ${approvalFlow.source?.prNo || selectedApprovalOption?.prNo || "PR"}`
+              : "ใช้สายสำรอง PS"}</p>
+            <ol className="list-decimal pl-5">{previewStages.map((stage, index) => <li key={index}>
+              {stage.map(roleKey => permissions.roles.find(item => item.key === roleKey)?.label || roleKey).join(" / ")}
+            </li>)}</ol>
+          </div> : <p className="text-amber-800">ยังไม่มีสายอนุมัติที่ใช้งานได้ กรุณาตั้งค่า fallback ของ PS ใน Sale ก่อนส่งอนุมัติ</p>}
+          {sourceError && <p role="alert" className="text-red-700">{sourceError}</p>}
+        </div>}
         <p className="text-sm text-gray-600 md:col-span-2">รอบซ้ำไม่ได้แม้ใบเดิมยกเลิก · Draft ไม่กันวงเงิน · ยอดจะตรวจอีกครั้งตอนส่ง/อนุมัติ</p>
         {sourceError && mode === "edit" && <p role="alert" className="text-red-700 md:col-span-2">{sourceError}</p>}
       </section>
@@ -235,6 +264,11 @@ export function ContractorPayments({ mode = "list", recordId }: { mode?: "list" 
           return <li key={index}>{step.label.split(" / ").map(roleKey => permissions.roles.find(item => item.key === roleKey)?.label || roleKey).join(" / ")}
             {actor ? ` · ${actor.fullName} · ${formatAccountingDateTime(actor.approvedAt)}` : cycle.state === "pending" && index === cycle.approvals.length ? " · รออนุมัติ" : ""}</li>;
         })}</ol>}
+        {cycle?.approvalSource && <p className="border-t border-gray-100 pt-3">
+          สายอนุมัติมาจาก {cycle.approvalSource.kind === "pr"
+            ? `PR ${cycle.approvalSource.prNo || ""}${cycle.approvalSource.prTypeName ? ` · ${cycle.approvalSource.prTypeName}` : ""}`
+            : `สายสำรอง PS${cycle.approvalSource.prNo ? ` · อ้าง PR ${cycle.approvalSource.prNo}` : ""}`}
+        </p>}
       </section>
       {action && <ManualSubmitForm onSubmit={execute} className="ps-no-print card mb-5 space-y-3 p-5 text-sm text-gray-700">
         <h2 className="font-bold">ยืนยัน{paymentActions[action]} {doc.psNo}</h2>

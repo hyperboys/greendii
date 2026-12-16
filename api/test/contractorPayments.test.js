@@ -83,7 +83,9 @@ test('PS actual HTTP lifecycle, permissions, cumulative locking, rollback, PV gu
       method: 'POST', user, status, body: { updatedAt: doc.updatedAt, reason: 'Reviewed scope' },
     });
     const old = await newPs(1);
-    f.state().contractorPaymentRequest.find(row => row.id === old.id).status = 'pending';
+    const legacy = f.state().contractorPaymentRequest.find(row => row.id === old.id);
+    legacy.status = 'pending';
+    legacy.accountingApproval = null;
     assert.equal((await act(old, 'approve', 'approver')).status, 'approved', 'Existing single-step PS still works');
     let doc = await newPs(2);
     assert.deepEqual(await call(config, { user: 'admin' }), { stages: [], revision: 0 });
@@ -240,5 +242,61 @@ test('PS actual HTTP lifecycle, permissions, cumulative locking, rollback, PV gu
     await call(`${base}/legacy/cancel`, { method: 'POST', body: { reason: 'No', updatedAt: new Date().toISOString() }, status: 409 });
     await call(`${base}/sources/po`, { status: 409 });
     await call(base, { method: 'POST', body: input(6, 1), status: 409 });
+  });
+  await t.test('PR references select the shared PO approval flow, require a choice for different chains, and snapshot the chosen stages', async () => {
+    const pr1 = { id: 'pr1', prNo: 'PR2610001', prType: { name: 'Equipment', approvalSteps: [[3, 4, 6], 5] }, sales: { role: 'sale_mgr' } };
+    const pr2 = { id: 'pr2', prNo: 'PR2610002', prType: { name: 'Services', approvalSteps: [[4], 5] }, sales: { role: 'sale_mgr' } };
+    const po = structuredClone(fixture.state().purchaseOrder[0]);
+    Object.assign(po, { id: 'po-pr', poNo: 'PO-PR', subTotal: 1000, discount: 0, vat: 70, netAmount: 1070,
+      pr: pr1, purchaseRequestReferences: [{ purchaseRequest: pr1 }, { purchaseRequest: pr2 }] });
+    fixture.state().purchaseOrder.push(po);
+    const flow = await call(`${base}/sources/${po.id}`);
+    assert.equal(flow.approvalFlow.requiresSelection, true);
+    assert.equal(flow.approvalFlow.stages, null);
+    assert.deepEqual(flow.approvalFlow.options.map(option => option.prId), ['pr1', 'pr2']);
+
+    const psInput = (approvalPrId, paymentRound = 1) => ({
+      requestKey: randomUUID(), docDate: '2026-10-26', poId: po.id, paymentRound,
+      items: [{ desc: 'PR linked work', amount: 100 }], ...(approvalPrId === undefined ? {} : { approvalPrId }),
+    });
+    await call(base, { method: 'POST', body: psInput(undefined), status: 400 });
+    await call(base, { method: 'POST', body: psInput('not-linked'), status: 400 });
+    let doc = await call(base, { method: 'POST', body: psInput(pr2.id), status: 201 });
+    assert.equal(doc.accountingApproval.approvalPrId, pr2.id);
+    doc = await action(doc, 'submit');
+    const cycle = doc.accountingApproval.cycles.at(-1);
+    assert.deepEqual(cycle.steps.map(step => step.saleRoles), [['project_mgr'], ['director']]);
+    assert.deepEqual(cycle.approvalSource, { kind: 'pr', prId: pr2.id, prNo: pr2.prNo, prTypeName: 'Services' });
+
+    doc = await action(doc, 'return', { user: 'approver' });
+    pr2.prType.approvalSteps = [[3], 5];
+    doc = await action(doc, 'submit');
+    assert.deepEqual(doc.accountingApproval.cycles.at(-1).steps.map(step => step.saleRoles), [['project_mgr'], ['director']]);
+    doc = await action(doc, 'approve', { user: 'approver' });
+    doc = await action(doc, 'approve', { user: 'final' });
+    assert.equal(doc.status, 'approved');
+
+    const samePo = structuredClone(po);
+    Object.assign(samePo, { id: 'po-pr-same', poNo: 'PO-PR-SAME', pr: pr1,
+      purchaseRequestReferences: [{ purchaseRequest: pr1 }, { purchaseRequest: { ...pr1, id: 'pr3', prNo: 'PR2610003' } }] });
+    fixture.state().purchaseOrder.push(samePo);
+    const sameFlow = await call(`${base}/sources/${samePo.id}`);
+    assert.equal(sameFlow.approvalFlow.requiresSelection, false);
+    assert.equal(sameFlow.approvalFlow.selectedPrId, pr1.id);
+    const sameChainDoc = await call(base, { method: 'POST', body: { ...psInput(undefined, 1), poId: samePo.id }, status: 201 });
+    assert.equal(sameChainDoc.accountingApproval.approvalPrId, pr1.id);
+
+    const fallbackPo = structuredClone(po);
+    const prWithoutStages = { ...pr1, id: 'pr4', prNo: 'PR2610004', prType: { name: 'No stages', approvalSteps: [] } };
+    Object.assign(fallbackPo, { id: 'po-pr-fallback', poNo: 'PO-PR-FALLBACK', pr: prWithoutStages,
+      purchaseRequestReferences: [{ purchaseRequest: prWithoutStages }] });
+    fixture.state().purchaseOrder.push(fallbackPo);
+    const fallback = await call(`${base}/sources/${fallbackPo.id}`);
+    assert.deepEqual(fallback.approvalFlow.stages, [['project_mgr']]);
+    assert.equal(fallback.approvalFlow.source.kind, 'ps');
+    doc = await call(base, { method: 'POST', body: { ...psInput(undefined, 1), poId: fallbackPo.id }, status: 201 });
+    doc = await action(doc, 'submit');
+    assert.equal(doc.accountingApproval.cycles.at(-1).approvalSource.kind, 'ps');
+    assert.equal(doc.accountingApproval.cycles.at(-1).approvalSource.prId, prWithoutStages.id);
   });
 });

@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { createHash } = require('crypto');
 const prisma = require('../lib/prisma');
 const { authenticate } = require('../middleware/auth');
-const { settings, allowed: hasSalePermission, canConfigure, canReview, configId, readConfig, validateStages, planSaleApproval } = require('../lib/saleContractorApproval');
+const { settings, allowed: hasSalePermission, canConfigure, canReview, configId, readConfig, validateStages, resolveApprovalFlow, planSaleApproval } = require('../lib/saleContractorApproval');
 const { invalid } = require('../lib/deliveryOrder');
 const { generateNextRunningNumber } = require('../lib/runningNumber');
 const { recordAuditLog } = require('../lib/auditTrail');
@@ -81,12 +81,14 @@ router.get('/sources/:id', permit('view'), async (req, res, next) => {
     res.json(await prisma.$transaction(async tx => {
       const po = await lockPo(tx, req.params.id);
       eligiblePo(po);
+      const approvalPrId = boundedText(req.query.approvalPrId, 'PR', false, 100) || null;
+      const approvalFlow = await resolveApprovalFlow(tx, po, approvalPrId);
       const used = await usedCapacity(tx, po.id);
       const rounds = await tx.contractorPaymentRequest.findMany({ where: { poId: po.id }, select: { paymentRound: true } });
       return { id: po.id, poNo: po.poNo, poDate: po.poDate, supplier: { name: po.supplier.name }, vatConfig: po.vatConfig,
         before: Number(po.subTotal) - Number(po.discount), vat: Number(po.vat), gross: Number(po.netAmount),
         used: { before: used.before / 100, vat: used.vat / 100, gross: used.gross / 100, retention: used.retention / 100 },
-        nextRound: rounds.reduce((max, row) => Math.max(max, row.paymentRound), 0) + 1 };
+        nextRound: rounds.reduce((max, row) => Math.max(max, row.paymentRound), 0) + 1, approvalFlow };
     }));
   } catch (error) { next(error); }
 });
@@ -103,20 +105,28 @@ router.get('/:id', permit('view'), async (req, res, next) => {
 router.post('/', permit('create'), async (req, res, next) => {
   try {
     const input = paymentInput(req.body);
+    const approvalPrId = boundedText(req.body.approvalPrId, 'PR', false, 100) || null;
     const requestKey = boundedText(req.body.requestKey, 'requestKey', true, 100);
     if (!/^[a-zA-Z0-9-]{16,100}$/.test(requestKey)) invalid('requestKey ไม่ถูกต้อง');
-    const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    const requestHash = createHash('sha256').update(JSON.stringify({ input, approvalPrId })).digest('hex');
+    const legacyRequestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
     const result = await prisma.$transaction(async tx => {
       const po = await lockPo(tx, input.poId);
       const existing = await tx.contractorPaymentRequest.findUnique({ where: { requestKey }, include: PS_INCLUDE });
       if (existing) {
-        if (existing.createdById !== req.user.id || existing.requestHash !== requestHash) invalid('requestKey ถูกใช้กับข้อมูลอื่นแล้ว', 409);
+        const isLegacyRetry = approvalPrId === null && existing.requestHash === legacyRequestHash;
+        if (existing.createdById !== req.user.id || (existing.requestHash !== requestHash && !isLegacyRetry)) {
+          invalid('requestKey ถูกใช้กับข้อมูลอื่นแล้ว', 409);
+        }
         return existing;
       }
+      const approvalFlow = await resolveApprovalFlow(tx, po, approvalPrId);
+      if (approvalFlow.requiresSelection) invalid('กรุณาเลือก PR ต้นทางเพื่อกำหนดสายอนุมัติ PS', 400);
       const { items, ...data } = await paymentData(tx, input, po);
       const psNo = await generateNextRunningNumber('ps', { date: data.docDate, round: data.paymentRound }, tx);
       const doc = await tx.contractorPaymentRequest.create({ data: { ...data, psNo, requestKey, requestHash, lifecycleVersion: 1,
-        status: 'draft', createdById: req.user.id, items: { create: items } }, include: PS_INCLUDE });
+        status: 'draft', createdById: req.user.id, accountingApproval: { version: 1, cycles: [], approvalPrId: approvalFlow.selectedPrId },
+        items: { create: items } }, include: PS_INCLUDE });
       await audit(tx, req, 'create', null, doc);
       return doc;
     });
@@ -131,9 +141,22 @@ router.put('/:id', permit('update'), async (req, res, next) => {
       if (!['draft', 'returned'].includes(previous.status)) invalid('แก้ไขได้เฉพาะ Draft / ส่งกลับ', 409);
       if (input.paymentRound !== previous.paymentRound) invalid('ไม่สามารถเปลี่ยนรอบเบิกของใบเดิมได้', 409);
       const po = await lockPo(tx, previous.poId);
+      const approvalPrId = Object.hasOwn(req.body, 'approvalPrId')
+        ? boundedText(req.body.approvalPrId, 'PR', false, 100) || null
+        : previous.accountingApproval?.approvalPrId || null;
+      const approvalFlow = await resolveApprovalFlow(tx, po, approvalPrId);
+      if (approvalFlow.requiresSelection) invalid('กรุณาเลือก PR ต้นทางเพื่อกำหนดสายอนุมัติ PS', 400);
+      const previousCycle = previous.accountingApproval?.cycles?.at(-1);
+      if (previous.status === 'returned' && previousCycle?.scope === configId &&
+          (previousCycle.approvalSource?.prId || null) !== approvalFlow.selectedPrId) {
+        invalid('เอกสารที่ส่งกลับต้องใช้ PR ต้นทางเดิม', 409);
+      }
       const { items, ...data } = await paymentData(tx, input, po, previous);
+      const accountingApproval = previous.accountingApproval
+        ? structuredClone(previous.accountingApproval) : { version: 1, cycles: [] };
+      accountingApproval.approvalPrId = approvalFlow.selectedPrId;
       const result = await tx.contractorPaymentRequest.update({ where: { id: previous.id },
-        data: { ...data, items: { deleteMany: {}, create: items } }, include: PS_INCLUDE });
+        data: { ...data, accountingApproval, items: { deleteMany: {}, create: items } }, include: PS_INCLUDE });
       await audit(tx, req, 'update', previous, result);
       return result;
     }));
@@ -148,8 +171,8 @@ for (const action of ['submit', 'approve', 'return', 'reject', 'cancel']) {
         const allowed = action === 'submit' ? ['draft', 'returned'] : action === 'cancel' ? ['draft', 'returned', 'pending', 'approved'] : ['pending'];
         if (!allowed.includes(previous.status)) invalid('สถานะ PS ไม่รองรับคำสั่งนี้', 409);
         if (action === 'approve' && previous.createdById === req.user.id) invalid('ผู้สร้างไม่สามารถอนุมัติ PS ของตัวเองได้', 403);
-        const approval = await planSaleApproval(tx, previous, action, req.user, reason);
         const po = await lockPo(tx, previous.poId);
+        const approval = await planSaleApproval(tx, previous, action, req.user, reason, po);
         let changes = {};
         if (action === 'submit' || action === 'approve') {
           const input = paymentInput({ ...previous, docDate: previous.docDate.toISOString().slice(0, 10),

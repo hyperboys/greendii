@@ -7,7 +7,8 @@ export const contractorPaymentsApi = {
   list: (params: Record<string, string>) => http.get<{ data: ContractorPayment[]; total: number; totalPages: number }>(root, { params }).then(r => r.data),
   get: (id: string) => http.get<ContractorPayment>(record(id)).then(r => r.data),
   sources: (q: string) => http.get<PaymentSource[]>(`${root}/sources`, { params: { q } }).then(r => r.data),
-  source: (id: string) => http.get<PaymentSource>(`${root}/sources/${encodeURIComponent(id)}`).then(r => r.data),
+  source: (id: string, approvalPrId?: string | null) => http.get<PaymentSource>(`${root}/sources/${encodeURIComponent(id)}`,
+    { params: approvalPrId ? { approvalPrId } : {} }).then(r => r.data),
   create: (input: PaymentInput) => http.post<ContractorPayment>(root, input).then(r => r.data),
   update: (id: string, input: PaymentInput) => http.put<ContractorPayment>(record(id), input).then(r => r.data),
   action: (id: string, action: PaymentAction, updatedAt: string, reason: string) =>

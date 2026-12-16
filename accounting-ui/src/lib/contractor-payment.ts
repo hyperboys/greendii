@@ -2,11 +2,21 @@ export type PaymentLine = { desc: string; amount: number | string; remark: strin
 export type PaymentInput = {
   docDate: string; poId: string; paymentRound: number | string; whtRate: number | string;
   retentionRate: number | string; remark: string | null; items: PaymentLine[]; updatedAt?: string; requestKey?: string;
+  approvalPrId?: string | null;
+};
+export type PaymentApprovalOption = {
+  prId: string; prNo: string; prTypeName: string | null; sourceKind: "pr" | "ps"; stages: string[][];
+};
+export type PaymentApprovalFlow = {
+  requiresSelection: boolean; selectedPrId: string | null; stages: string[][] | null;
+  source: { kind: "pr" | "ps"; prId: string | null; prNo: string | null; prTypeName: string | null } | null;
+  options: PaymentApprovalOption[]; revision: number; available: boolean;
 };
 export type PaymentSource = {
   id: string; poNo: string; poDate: string; supplier: { name: string }; vatConfig?: string;
   before?: number; vat?: number; gross?: number;
   used?: { before: number; vat: number; gross: number; retention: number }; nextRound?: number;
+  approvalFlow?: PaymentApprovalFlow;
 };
 export type ContractorPayment = PaymentInput & {
   canReview?: boolean;
@@ -34,6 +44,7 @@ export function newPayment(): PaymentInput {
 export function paymentForm(doc: ContractorPayment): PaymentInput {
   return { docDate: doc.docDate.slice(0, 10), poId: doc.poId, paymentRound: doc.paymentRound,
     whtRate: doc.whtRate, retentionRate: doc.retentionRate, remark: doc.remark || "", updatedAt: doc.updatedAt,
+    approvalPrId: doc.accountingApproval?.cycles.at(-1)?.approvalSource?.prId ?? doc.accountingApproval?.approvalPrId ?? null,
     items: doc.items.map(row => ({ desc: row.desc, amount: row.amount, remark: row.remark || "" })) };
 }
 export function paymentPreview(form: PaymentInput, vatConfig: string) {
